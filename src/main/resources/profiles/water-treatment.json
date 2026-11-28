@@ -1,0 +1,609 @@
+{
+  "name": "Water treatment plant",
+  "port": 4840,
+  "security": {
+    "policies": [
+      "None"
+    ]
+  },
+  "namespaces": {
+    "folders": {
+      "plant": "Water treatment plant",
+      "plant/intake": "Raw water intake and pumping",
+      "plant/intake/pumps": "Intake pumps",
+      "plant/filtration": "Sand filtration",
+      "plant/filtration/filter1": "Filter 1",
+      "plant/filtration/filter2": "Filter 2",
+      "plant/chemical": "Chemical dosing",
+      "plant/chemical/tanks": "Chemical tanks",
+      "plant/distribution": "Clean water distribution",
+      "plant/quality": "Water quality instrumentation",
+      "plant/energy": "Energy monitoring",
+      "plant/controls": "Plant controls"
+    },
+    "vars": {
+      "plant/intake/flow": {
+        "type": "double",
+        "description": "Raw water intake flow (m3/h)",
+        "function": "ramp(120, 180, 60)"
+      },
+      "plant/intake/pressure": {
+        "type": "double",
+        "description": "Intake header pressure (bar)",
+        "function": "sin(2.2, 3.4, 45)"
+      },
+      "plant/intake/temperature": {
+        "type": "double",
+        "description": "Raw water temperature (C)",
+        "function": "sin(12, 18, 180)"
+      },
+      "plant/intake/turbidity": {
+        "type": "double",
+        "description": "Raw water turbidity (NTU)",
+        "function": "random(1.5, 9.5, 5)"
+      },
+      "plant/intake/pumpRunning": {
+        "type": "bool",
+        "description": "Intake pump running",
+        "function": "randOf([true, true, true, false], 20)"
+      },
+      "plant/intake/pumpSpeed": {
+        "type": "int",
+        "description": "Intake pump speed (%)",
+        "function": "ramp(35, 100, 120)"
+      },
+      "plant/intake/valvePosition": {
+        "type": "double",
+        "description": "Intake valve position (%)",
+        "function": "ramp(20, 80, 90)"
+      },
+      "plant/intake/pumps/pump1/current": {
+        "type": "double",
+        "description": "Pump 1 motor current (A)",
+        "function": "random(8.0, 14.0, 3)"
+      },
+      "plant/intake/pumps/pump1/vibration": {
+        "type": "double",
+        "description": "Pump 1 vibration (mm/s)",
+        "function": "random(0.4, 2.2, 4)"
+      },
+      "plant/intake/pumps/pump1/runtimeHours": {
+        "type": "double",
+        "description": "Pump 1 runtime (hours)",
+        "initial": 12450.0
+      },
+      "plant/intake/pumps/pump2/current": {
+        "type": "double",
+        "description": "Pump 2 motor current (A)",
+        "function": "random(7.5, 13.5, 3)"
+      },
+      "plant/intake/pumps/pump2/vibration": {
+        "type": "double",
+        "description": "Pump 2 vibration (mm/s)",
+        "function": "random(0.3, 1.9, 4)"
+      },
+      "plant/intake/pumps/pump2/runtimeHours": {
+        "type": "double",
+        "description": "Pump 2 runtime (hours)",
+        "initial": 11980.0
+      },
+      "plant/intake/pumps/pump2/status": {
+        "type": "string",
+        "description": "Pump 2 operating state",
+        "function": "randOf([\"standby\", \"running\", \"maintenance\"], 30)"
+      },
+      "plant/filtration/differentialPressure": {
+        "type": "double",
+        "description": "Combined filter differential pressure (bar)",
+        "function": "ramp(0.2, 1.4, 240)"
+      },
+      "plant/filtration/filter1/dp": {
+        "type": "double",
+        "description": "Filter 1 differential pressure (bar)",
+        "function": "triangle(0.2, 1.1, 180)"
+      },
+      "plant/filtration/filter1/backwashActive": {
+        "type": "bool",
+        "description": "Filter 1 backwash active",
+        "function": "randOf([false, false, false, true], 60)"
+      },
+      "plant/filtration/filter1/runtimeHours": {
+        "type": "double",
+        "description": "Filter 1 runtime since backwash (hours)",
+        "function": "ramp(0, 24, 7200)"
+      },
+      "plant/filtration/filter2/dp": {
+        "type": "double",
+        "description": "Filter 2 differential pressure (bar)",
+        "function": "triangle(0.15, 1.05, 200)"
+      },
+      "plant/filtration/filter2/backwashActive": {
+        "type": "bool",
+        "description": "Filter 2 backwash active",
+        "function": "randOf([false, false, false, true], 55)"
+      },
+      "plant/filtration/filter2/runtimeHours": {
+        "type": "double",
+        "description": "Filter 2 runtime since backwash (hours)",
+        "function": "ramp(0, 22, 6800)"
+      },
+      "plant/filtration/status": {
+        "type": "string",
+        "description": "Filtration train status",
+        "function": "randOf([\"online\", \"online\", \"online\", \"backwash\"], 25)"
+      },
+      "plant/chemical/ph": {
+        "type": "double",
+        "description": "Treated water pH",
+        "function": "sin(6.8, 7.6, 120)"
+      },
+      "plant/chemical/chlorineResidual": {
+        "type": "double",
+        "description": "Free chlorine residual (mg/L)",
+        "function": "random(0.2, 0.9, 6)"
+      },
+      "plant/chemical/chlorineDosing": {
+        "type": "double",
+        "description": "Chlorine dosing rate (L/h)",
+        "function": "ramp(1.2, 3.0, 30)"
+      },
+      "plant/chemical/coagulantDosing": {
+        "type": "double",
+        "description": "Coagulant dosing rate (L/h)",
+        "function": "sin(0.8, 2.2, 75)"
+      },
+      "plant/chemical/outletTurbidity": {
+        "type": "double",
+        "description": "Post-filtration turbidity (NTU)",
+        "function": "random(0.1, 0.6, 4)"
+      },
+      "plant/chemical/dosingPumpRunning": {
+        "type": "bool",
+        "description": "Chemical dosing pump running",
+        "function": "randOf([true, true, false], 30)"
+      },
+      "plant/chemical/tanks/coagulantLevel": {
+        "type": "double",
+        "description": "Coagulant tank level (%)",
+        "function": "ramp(15, 85, 300)"
+      },
+      "plant/chemical/tanks/chlorineLevel": {
+        "type": "double",
+        "description": "Chlorine tank level (%)",
+        "function": "ramp(30, 95, 600)"
+      },
+      "plant/distribution/outletFlow": {
+        "type": "double",
+        "description": "Treated water outlet flow (m3/h)",
+        "function": "sin(130, 210, 90)"
+      },
+      "plant/distribution/outletPressure": {
+        "type": "double",
+        "description": "Distribution pressure (bar)",
+        "function": "sin(3.8, 4.6, 60)"
+      },
+      "plant/distribution/reservoirLevel": {
+        "type": "double",
+        "description": "Clear water reservoir level (%)",
+        "function": "triangle(40, 92, 300)"
+      },
+      "plant/distribution/demand": {
+        "type": "double",
+        "description": "Network demand (m3/h)",
+        "function": "random(110, 230, 10)"
+      },
+      "plant/distribution/boosterPump1Speed": {
+        "type": "int",
+        "description": "Booster pump 1 speed (%)",
+        "function": "ramp(40, 80, 120)"
+      },
+      "plant/distribution/boosterPump2Speed": {
+        "type": "int",
+        "description": "Booster pump 2 speed (%)",
+        "function": "ramp(40, 80, 120)"
+      },
+      "plant/distribution/outletValvePosition": {
+        "type": "double",
+        "description": "Outlet valve position (%)",
+        "function": "ramp(30, 90, 180)"
+      },
+      "plant/quality/ph": {
+        "type": "double",
+        "description": "Laboratory pH analyser",
+        "function": "triangle(6.7, 7.8, 150)"
+      },
+      "plant/quality/turbidity": {
+        "type": "double",
+        "description": "Final turbidity (NTU)",
+        "function": "random(0.1, 1.2, 5)"
+      },
+      "plant/quality/chlorine": {
+        "type": "double",
+        "description": "Final chlorine (mg/L)",
+        "function": "random(0.3, 1.0, 8)"
+      },
+      "plant/quality/temperature": {
+        "type": "double",
+        "description": "Final water temperature (C)",
+        "function": "sin(14, 20, 240)"
+      },
+      "plant/quality/conductivity": {
+        "type": "double",
+        "description": "Conductivity (uS/cm)",
+        "function": "random(280, 420, 15)"
+      },
+      "plant/quality/status": {
+        "type": "string",
+        "description": "Water quality status",
+        "function": "randOf([\"normal\", \"normal\", \"normal\", \"warning\"], 20)"
+      },
+      "plant/energy/activePower": {
+        "type": "double",
+        "description": "Plant active power (kW)",
+        "function": "sin(40, 95, 120)"
+      },
+      "plant/energy/dailyEnergy": {
+        "type": "double",
+        "description": "Energy used today (kWh)",
+        "function": "ramp(0, 900, 86400)"
+      },
+      "plant/energy/voltage": {
+        "type": "double",
+        "description": "Supply voltage (V)",
+        "function": "sin(395, 410, 300)"
+      },
+      "plant/energy/current": {
+        "type": "double",
+        "description": "Total motor current (A)",
+        "function": "sin(55, 85, 90)"
+      },
+      "plant/controls/mode": {
+        "type": "string",
+        "description": "Plant operating mode",
+        "function": "randOf([\"automatic\", \"automatic\", \"automatic\", \"manual\"], 120)"
+      },
+      "plant/controls/emergencyStop": {
+        "type": "bool",
+        "description": "Emergency stop active",
+        "initial": false
+      },
+      "plant/controls/maintenanceMode": {
+        "type": "bool",
+        "description": "Maintenance mode enabled",
+        "initial": false
+      },
+      "plant/controls/lastAlarm": {
+        "type": "string",
+        "description": "Last active alarm",
+        "initial": "none"
+      },
+      "plant/controls/phSetpoint": {
+        "type": "double",
+        "description": "pH setpoint",
+        "initial": 7.2
+      }
+    },
+    "methods": {
+      "plant/intake/pumps/start": {
+        "description": "Start an intake pump",
+        "params": [
+          {
+            "name": "pump",
+            "type": "string",
+            "description": "Pump name (pump1 or pump2)"
+          },
+          {
+            "name": "duty",
+            "type": "double",
+            "description": "Target duty (%)"
+          },
+          {
+            "name": "rampSeconds",
+            "type": "int",
+            "description": "Soft-start ramp time (s)"
+          }
+        ]
+      },
+      "plant/intake/pumps/stop": {
+        "description": "Stop an intake pump",
+        "params": [
+          {
+            "name": "pump",
+            "type": "string",
+            "description": "Pump name (pump1 or pump2)"
+          },
+          {
+            "name": "immediate",
+            "type": "bool",
+            "description": "Stop without ramp-down"
+          }
+        ]
+      },
+      "plant/intake/setValve": {
+        "description": "Set intake valve position",
+        "params": [
+          {
+            "name": "position",
+            "type": "double",
+            "description": "Valve position (%)"
+          }
+        ]
+      },
+      "plant/filtration/filter1/startBackwash": {
+        "description": "Start filter 1 backwash",
+        "params": [
+          {
+            "name": "durationSeconds",
+            "type": "int",
+            "description": "Backwash duration (s)"
+          }
+        ]
+      },
+      "plant/filtration/filter2/startBackwash": {
+        "description": "Start filter 2 backwash",
+        "params": [
+          {
+            "name": "durationSeconds",
+            "type": "int",
+            "description": "Backwash duration (s)"
+          }
+        ]
+      },
+      "plant/chemical/dose": {
+        "description": "Issue a manual chemical dose",
+        "params": [
+          {
+            "name": "chemical",
+            "type": "string",
+            "description": "Chemical name"
+          },
+          {
+            "name": "liters",
+            "type": "double",
+            "description": "Dose volume (L)"
+          }
+        ]
+      },
+      "plant/quality/calibrate": {
+        "description": "Calibrate a water quality sensor",
+        "params": [
+          {
+            "name": "sensor",
+            "type": "string",
+            "description": "Sensor path"
+          },
+          {
+            "name": "referenceValue",
+            "type": "double",
+            "description": "Reference measurement"
+          }
+        ]
+      },
+      "plant/distribution/setSetpoint": {
+        "description": "Change a distribution setpoint",
+        "params": [
+          {
+            "name": "parameter",
+            "type": "string",
+            "description": "Setpoint name"
+          },
+          {
+            "name": "value",
+            "type": "double",
+            "description": "New value"
+          }
+        ]
+      },
+      "plant/controls/setMode": {
+        "description": "Switch plant operating mode",
+        "params": [
+          {
+            "name": "mode",
+            "type": "string",
+            "description": "automatic or manual"
+          }
+        ]
+      },
+      "plant/controls/acknowledgeAlarms": {
+        "description": "Acknowledge all active alarms",
+        "params": [
+          {
+            "name": "all",
+            "type": "bool",
+            "description": "Acknowledge every active alarm"
+          }
+        ]
+      }
+    }
+  },
+  "alarms": {
+    "plant/intake/flow": {
+      "type": "exclusive-level",
+      "highLimit": 175,
+      "highSeverity": 600,
+      "highHighLimit": 190,
+      "highHighSeverity": 800,
+      "lowLimit": 125,
+      "lowSeverity": 600,
+      "lowLowLimit": 110,
+      "lowLowSeverity": 800,
+      "deadband": 2
+    },
+    "plant/intake/pressure": {
+      "type": "exclusive-level",
+      "highLimit": 3.3,
+      "highSeverity": 600,
+      "highHighLimit": 3.5,
+      "highHighSeverity": 800,
+      "lowLimit": 2.0,
+      "lowSeverity": 600,
+      "lowLowLimit": 1.8,
+      "lowLowSeverity": 800,
+      "deadband": 0.03
+    },
+    "plant/intake/turbidity": {
+      "type": "exclusive-level",
+      "highLimit": 8.0,
+      "highSeverity": 600,
+      "deadband": 0.2
+    },
+    "plant/intake/pumps/pump1/current": {
+      "type": "exclusive-level",
+      "highLimit": 13.0,
+      "highSeverity": 600,
+      "highHighLimit": 13.5,
+      "highHighSeverity": 800,
+      "deadband": 0.1
+    },
+    "plant/intake/pumps/pump1/vibration": {
+      "type": "exclusive-level",
+      "highLimit": 1.8,
+      "highSeverity": 600,
+      "highHighLimit": 2.1,
+      "highHighSeverity": 800,
+      "deadband": 0.05
+    },
+    "plant/intake/pumps/pump2/current": {
+      "type": "exclusive-level",
+      "highLimit": 12.5,
+      "highSeverity": 600,
+      "highHighLimit": 13.0,
+      "highHighSeverity": 800,
+      "deadband": 0.1
+    },
+    "plant/intake/pumps/pump2/vibration": {
+      "type": "exclusive-level",
+      "highLimit": 1.6,
+      "highSeverity": 600,
+      "highHighLimit": 1.9,
+      "highHighSeverity": 800,
+      "deadband": 0.05
+    },
+    "plant/filtration/differentialPressure": {
+      "type": "exclusive-level",
+      "highLimit": 1.2,
+      "highSeverity": 600,
+      "highHighLimit": 1.35,
+      "highHighSeverity": 800,
+      "deadband": 0.02
+    },
+    "plant/filtration/filter1/dp": {
+      "type": "exclusive-level",
+      "highLimit": 1.0,
+      "highSeverity": 600,
+      "highHighLimit": 1.1,
+      "highHighSeverity": 800,
+      "deadband": 0.02
+    },
+    "plant/filtration/filter2/dp": {
+      "type": "exclusive-level",
+      "highLimit": 1.0,
+      "highSeverity": 600,
+      "highHighLimit": 1.1,
+      "highHighSeverity": 800,
+      "deadband": 0.02
+    },
+    "plant/chemical/ph": {
+      "type": "exclusive-level",
+      "highLimit": 7.6,
+      "highSeverity": 600,
+      "lowLimit": 6.8,
+      "lowSeverity": 600,
+      "deadband": 0.05
+    },
+    "plant/chemical/chlorineResidual": {
+      "type": "exclusive-level",
+      "lowLimit": 0.3,
+      "lowSeverity": 600,
+      "lowLowLimit": 0.2,
+      "lowLowSeverity": 800,
+      "deadband": 0.03
+    },
+    "plant/chemical/tanks/coagulantLevel": {
+      "type": "exclusive-level",
+      "lowLimit": 20,
+      "lowSeverity": 600,
+      "lowLowLimit": 10,
+      "lowLowSeverity": 800,
+      "deadband": 1
+    },
+    "plant/chemical/tanks/chlorineLevel": {
+      "type": "exclusive-level",
+      "lowLimit": 35,
+      "lowSeverity": 600,
+      "lowLowLimit": 20,
+      "lowLowSeverity": 800,
+      "deadband": 1
+    },
+    "plant/distribution/outletFlow": {
+      "type": "exclusive-level",
+      "highLimit": 200,
+      "highSeverity": 600,
+      "deadband": 2
+    },
+    "plant/distribution/outletPressure": {
+      "type": "exclusive-level",
+      "highLimit": 4.5,
+      "highSeverity": 600,
+      "lowLimit": 3.8,
+      "lowSeverity": 600,
+      "lowLowLimit": 3.6,
+      "lowLowSeverity": 800,
+      "deadband": 0.03
+    },
+    "plant/distribution/reservoirLevel": {
+      "type": "exclusive-level",
+      "highLimit": 90,
+      "highSeverity": 600,
+      "lowLimit": 45,
+      "lowSeverity": 600,
+      "lowLowLimit": 35,
+      "lowLowSeverity": 800,
+      "deadband": 0.5
+    },
+    "plant/quality/ph": {
+      "type": "exclusive-level",
+      "highLimit": 7.7,
+      "highSeverity": 600,
+      "lowLimit": 6.7,
+      "lowSeverity": 600,
+      "deadband": 0.05
+    },
+    "plant/quality/turbidity": {
+      "type": "exclusive-level",
+      "highLimit": 1.0,
+      "highSeverity": 600,
+      "highHighLimit": 1.15,
+      "highHighSeverity": 800,
+      "deadband": 0.03
+    },
+    "plant/quality/chlorine": {
+      "type": "exclusive-level",
+      "lowLimit": 0.35,
+      "lowSeverity": 600,
+      "lowLowLimit": 0.25,
+      "lowLowSeverity": 800,
+      "deadband": 0.03
+    },
+    "plant/quality/conductivity": {
+      "type": "exclusive-level",
+      "highLimit": 400,
+      "highSeverity": 600,
+      "deadband": 5
+    },
+    "plant/energy/activePower": {
+      "type": "exclusive-level",
+      "highLimit": 90,
+      "highSeverity": 600,
+      "deadband": 1
+    },
+    "plant/energy/voltage": {
+      "type": "exclusive-level",
+      "highLimit": 407,
+      "highSeverity": 600,
+      "lowLimit": 397,
+      "lowSeverity": 600,
+      "deadband": 0.5
+    }
+  }
+}

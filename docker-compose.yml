@@ -1,0 +1,33 @@
+services:
+  hamilcar:
+    build: .
+    image: hamilcar:latest
+    container_name: hamilcar
+    ports:
+      - "8080:8080"
+      - "4840:4840"
+    environment:
+      HAMILCAR_DATA_DIR: /opt/hamilcar/data
+      HAMILCAR_WEB_PORT: "8080"
+      HAMILCAR_SERVER_PORT: "4840"
+    volumes:
+      - hamilcar-data:/opt/hamilcar/data
+    restart: unless-stopped
+
+  # Frontend dev server (Vite) with hot-reload, proxies /api to hamilcar on :8080
+  frontend:
+    image: node:22-alpine
+    container_name: hamilcar-frontend
+    working_dir: /app
+    environment:
+      VITE_API_TARGET: http://hamilcar:8080
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    ports:
+      - "5173:5173"
+
+volumes:
+  hamilcar-data:
+  frontend_node_modules:

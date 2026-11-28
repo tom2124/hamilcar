@@ -1,0 +1,20 @@
+<configuration>
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n%nopex</pattern>
+        </encoder>
+    </appender>
+
+    <!-- Suppress verbose Milo/Netty debug output -->
+    <logger name="org.eclipse.milo" level="WARN"/>
+    <logger name="org.eclipse.milo.opcua" level="WARN"/>
+    <logger name="io.netty" level="WARN"/>
+    <logger name="io.netty.util" level="WARN"/>
+
+    <!-- Keep hamilcar diagnostics at INFO -->
+    <logger name="hamilcar" level="INFO"/>
+
+    <root level="INFO">
+        <appender-ref ref="STDOUT"/>
+    </root>
+</configuration>
