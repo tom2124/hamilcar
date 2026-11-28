@@ -22,6 +22,12 @@ RUN ./gradlew shadowJar --no-daemon
 
 FROM eclipse-temurin:21-jre-alpine
 
+# Release tag injected by scripts/release.sh; metadata only.
+ARG APP_VERSION=dev
+LABEL org.opencontainers.image.title="Hamilcar" \
+      org.opencontainers.image.source="https://github.com/tom2124/hamilcar" \
+      org.opencontainers.image.version="${APP_VERSION}"
+
 ENV HAMILCAR_DATA_DIR=/opt/hamilcar/data \
     HAMILCAR_WEB_PORT=8080 \
     HAMILCAR_SERVER_PORT=4840

@@ -402,6 +402,11 @@ Planned:
 ## 12. Release & versioning
 
 - SemVer tags: `v0.1.0` baseline at M1, then `v0.2.0`, etc.
+- `scripts/release.sh <tag>` runs `./gradlew test` (backend tests plus the Vite
+  typecheck/bundle via `processResources`), tags/pushes `<tag>`, then builds and pushes
+  the multi-arch image to `ghcr.io/tom2124/hamilcar:<tag>` and `:latest`. The tag is
+  passed as `APP_VERSION` and recorded in the image's OCI labels. Requires at least one
+  commit and a buildx builder (`hamilcar-builder`, created/reused automatically).
 
 ---
 
