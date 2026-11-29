@@ -397,6 +397,16 @@ Planned:
    update via `PUT /api/server` → start → `GET /api/server/state` shows running.
 4. **CI (phase 5):** GitHub Actions with `./gradlew test`.
 
+`tasks.test` uses up to two forks (measured fastest; six made the 10 s alarm wait flaky).
+Each test class owns a distinct OPC-UA port in 4841-4860, its own `@TempDir` and its own
+JVM-wide `Db`, so forks share nothing; new integration classes must pick ports outside
+that range. `org.gradle.parallel` is set but has no effect on this single-module build.
+`org.gradle.caching` and `org.gradle.configuration-cache` are enabled too: a clean
+`test` restores compile/test outputs from the local build cache, and the Dockerfile runs
+`frontendInstall` (not plain `npm ci`) so the task history survives into `shadowJar`.
+Configuration-cache-incompatible closures (e.g. `file(...)` inside `onlyIf`) must be
+replaced by declared task inputs/outputs.
+
 ---
 
 ## 12. Release & versioning
@@ -407,6 +417,10 @@ Planned:
   the multi-arch image to `ghcr.io/tom2124/hamilcar:<tag>` and `:latest`. The tag is
   passed as `APP_VERSION` and recorded in the image's OCI labels. Requires at least one
   commit and a buildx builder (`hamilcar-builder`, created/reused automatically).
+- The Docker build stage is pinned with `--platform=$BUILDPLATFORM`: the jar is
+  architecture-independent (SQLite and Jansi bundle natives for every platform), so the
+  multi-arch release compiles once on the host and only builds the tiny Alpine JRE runtime
+  stage per architecture. Do not remove it without checking for native build outputs.
 
 ---
 

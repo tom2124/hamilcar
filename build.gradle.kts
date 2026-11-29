@@ -36,18 +36,27 @@ application {
 
 tasks.test {
     useJUnitPlatform()
+    // Each test class binds its own OPC-UA port (4841-4860) and has its own @TempDir and
+    // JVM-wide Db singleton, so classes are safe to run concurrently in separate forks.
+    // Two forks measured fastest here; at 6 the 10 s alarm-event wait misses under load.
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 2)
 }
 
-// Build frontend before processing resources
+// Build frontend before processing resources. Directory values (not `file(...)`/script
+// references) keep these Exec tasks serializable for the configuration cache.
+val frontendDir = layout.projectDirectory.dir("frontend")
+
 tasks.register<Exec>("frontendInstall") {
-    workingDir = file("frontend")
+    workingDir = frontendDir.asFile
     commandLine("npm", "ci")
-    onlyIf { !file("frontend/node_modules").exists() }
+    inputs.file(frontendDir.file("package.json"))
+    inputs.file(frontendDir.file("package-lock.json"))
+    outputs.dir(frontendDir.dir("node_modules"))
 }
 
 tasks.register<Exec>("frontendBuild") {
     dependsOn("frontendInstall")
-    workingDir = file("frontend")
+    workingDir = frontendDir.asFile
     commandLine("npm", "run", "build")
 }
 

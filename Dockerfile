@@ -1,4 +1,7 @@
-FROM eclipse-temurin:21-jdk-alpine AS build
+# The jar is architecture-independent (SQLite/Jansi natives for every platform are bundled),
+# so compile once on the build host and materialise only the runtime image per target arch.
+# Without --platform=$BUILDPLATFORM, buildx runs Gradle/npm a second time under QEMU for arm64.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-alpine AS build
 WORKDIR /app
 
 # Gradle wrapper + build files
@@ -10,11 +13,11 @@ RUN chmod +x gradlew
 # Pre-fetch JVM dependencies (cached layer)
 RUN ./gradlew dependencies --no-daemon -q || true
 
-# Node + frontend dependencies (cached layer). The Gradle build runs `vite build`
-# itself via processResources, so do not build the bundle here.
+# Node + frontend dependencies (cached layer). Run the Gradle task (not plain npm ci) so
+# node_modules is recorded as up to date; the later shadowJar must not reinstall it.
 RUN apk add --no-cache nodejs npm
 COPY frontend/package.json frontend/package-lock.json ./frontend/
-RUN cd frontend && npm ci
+RUN ./gradlew frontendInstall --no-daemon
 
 # Application sources; processResources builds the Vite bundle before shadowJar.
 COPY . .
