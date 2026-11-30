@@ -43,7 +43,7 @@ USER hamilcar
 
 COPY --from=build --chown=hamilcar:hamilcar /app/build/libs/hamilcar.jar /opt/hamilcar/hamilcar.jar
 
-EXPOSE 8080 4840
+EXPOSE 8080
 VOLUME ["/opt/hamilcar/data"]
 
 ENTRYPOINT ["java", "-jar", "/opt/hamilcar/hamilcar.jar"]
