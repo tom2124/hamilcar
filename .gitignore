@@ -19,3 +19,4 @@ src/main/resources/static/
 *.iml
 .vscode/
 *.swp
+.kotlin
