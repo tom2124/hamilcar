@@ -43,6 +43,10 @@ class ServerSmokeTest {
         )
         srv.startup().get(30, TimeUnit.SECONDS)
 
+        val urls = srv.endpointsAsStrings()
+        assertTrue(urls.any { it.endsWith("/default") }, "missing main endpoint: $urls")
+        assertTrue(urls.any { it.endsWith("/default/discovery") }, "missing discovery endpoint: $urls")
+
         val client = OpcUaClient.create("opc.tcp://127.0.0.1:4841/default")
         client.connect()
         val nid = NodeId.parse("ns=2;s=app/temp")

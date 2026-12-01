@@ -146,9 +146,19 @@ fun Application.configureRouting() {
             get("/server/endpoints/detailed") { call.respond(ServerManager.endpointsDetailed()) }
             get("/server/endpoints/summary") {
                 val eps = ServerManager.endpointsDetailed()
-                val addresses = eps.map { java.net.URI.create(it.endpointUrl).host }.distinct()
-                val configs = eps.map { EndpointConfigDto(it.securityPolicyUri, it.securityMode, it.endpointUrl.substringAfterLast('/')) }.distinct()
-                call.respond(EndpointSummary(addresses, configs))
+                val addresses = eps.mapNotNull { runCatching { java.net.URI.create(it.endpointUrl).host }.getOrNull() }
+                    .distinct()
+                // Keep the full path: the discovery endpoint is "<server>/discovery", not just
+                // its last segment. substringAfterLast('') previously reported "discovery".
+                val configs = eps.map { endpoint ->
+                    val path = runCatching { java.net.URI.create(endpoint.endpointUrl).path }.getOrNull()
+                        ?.takeIf { it.isNotBlank() } ?: "/"
+                    EndpointConfigDto(endpoint.securityPolicyUri, endpoint.securityMode, path)
+                }.distinct()
+                val port = eps.firstNotNullOfOrNull { endpoint ->
+                    runCatching { java.net.URI.create(endpoint.endpointUrl).port }.getOrNull()?.takeIf { it > 0 }
+                }
+                call.respond(EndpointSummary(addresses, configs, port))
             }
 
             post("/server/nodes") {

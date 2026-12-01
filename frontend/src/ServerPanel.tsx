@@ -26,7 +26,11 @@ export default function ServerPanel() {
   const [cfg, setCfg] = useState<ServerConfig | null>(null)
   const [state] = usePolling<any>('/api/server/state', 2000)
   const [diag] = usePolling<Diag>('/api/server/diagnostics', 2000)
-  const [summary] = usePolling<{ addresses: string[]; configs: { securityPolicyUri: string; securityMode: string; path: string }[] }>('/api/server/endpoints/summary', 3000)
+  const [summary] = usePolling<{
+    addresses: string[]; port: number | null
+    configs: { securityPolicyUri: string; securityMode: string; path: string }[]
+  }>('/api/server/endpoints/summary', 3000)
+  const [endpointHost, setEndpointHost] = useState('')
   const { push } = useToast()
   const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState<'security' | 'namespaces' | 'alarms' | 'presets'>('namespaces')
@@ -39,6 +43,13 @@ export default function ServerPanel() {
 
   useEffect(() => { get<ServerConfig>('/api/server').then(setCfg).catch(e => push(String(e), 'err')) }, [])
   useEffect(() => { get<string[]>('/api/server/policies').then(setPolicies).catch(() => {}) }, [])
+
+  useEffect(() => {
+    if (!summary || summary.addresses.length === 0) return
+    if (!summary.addresses.includes(endpointHost)) {
+      setEndpointHost(summary.addresses.includes('127.0.0.1') ? '127.0.0.1' : summary.addresses[0])
+    }
+  }, [summary, endpointHost])
 
   const update = (field: keyof ServerConfig, value: any) => {
     dirtyRef.current = true
@@ -165,20 +176,42 @@ export default function ServerPanel() {
         </div>
         <div style={{ marginTop: '0.75rem' }}>
           <div style={{ fontWeight: 600, marginBottom: '0.4rem' }}>OPC-UA endpoints</div>
-          {summary && (
+          {summary && summary.addresses.length > 0 && (
             <>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: '0.75rem' }}>
-                {summary.addresses.map((a, i) => (
-                  <span key={i} className="badge neutral" style={{ fontFamily: 'monospace', fontSize: 12 }}>{a}</span>
+              <div className="row" style={{ gap: 6, marginBottom: '0.6rem' }}>
+                <span style={{ fontSize: 11, color: 'var(--muted)', letterSpacing: '.04em' }}>HOST</span>
+                {summary.addresses.map(a => (
+                  <button key={a}
+                    className={endpointHost === a ? 'small primary' : 'small'}
+                    style={{ fontFamily: 'monospace', fontSize: 12 }}
+                    onClick={() => setEndpointHost(a)}
+                    title={`Show endpoint URLs for ${a}`}>
+                    {a}
+                  </button>
                 ))}
               </div>
               <ul className="list-clean" style={{ maxHeight: 240, overflow: 'auto', background: 'var(--subtle-bg)', borderRadius: 6, padding: '0.25rem' }}>
-                {summary.configs.map((c, i) => (
-                  <li key={i} style={{ display: 'flex', flexDirection: 'column', fontFamily: 'monospace', fontSize: 12, padding: '0.35rem 0.5rem' }}>
-                    <span>{c.path}</span>
-                    <span style={{ color: 'var(--muted)', fontSize: 11 }}>{c.securityPolicyUri} · {c.securityMode}</span>
-                  </li>
-                ))}
+                {summary.configs.map((c, i) => {
+                  const url = `opc.tcp://${endpointHost}:${summary.port ?? cfg.port}${c.path}`
+                  return (
+                    <li key={i} style={{ display: 'flex', flexDirection: 'column', padding: '0.35rem 0.5rem' }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                        <span style={{ fontFamily: 'monospace', fontSize: 12, overflowWrap: 'anywhere' }}>{url}</span>
+                        <button className="small" style={{ padding: '0 6px', fontSize: 11 }}
+                          title="Copy endpoint URL"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(url)
+                              push('Endpoint URL copied', 'ok')
+                            } catch {
+                              push('Copy failed — select the URL manually', 'err')
+                            }
+                          }}>⧉</button>
+                      </span>
+                      <span style={{ color: 'var(--muted)', fontSize: 11 }}>{c.securityPolicyUri} · {c.securityMode}</span>
+                    </li>
+                  )
+                })}
               </ul>
             </>
           )}

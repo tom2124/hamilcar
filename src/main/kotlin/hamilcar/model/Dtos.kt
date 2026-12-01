@@ -19,7 +19,9 @@ data class EndpointConfigDto(
 @Serializable
 data class EndpointSummary(
     val addresses: List<String>,
-    val configs: List<EndpointConfigDto>
+    val configs: List<EndpointConfigDto>,
+    /** Port the server actually bound (from a live endpoint URL); null when stopped. */
+    val port: Int? = null
 )
 
 @Serializable

@@ -997,3 +997,17 @@ Scope: remove dead weight and fix defects that needed no product decisions.
 - Tests: `clientIdentifiesAsHamilcar` asserts the server-side session description;
   `clientConnectionConfigUpdates` covers persistence, extra-key preservation, invalid policy
   and unknown client; `clientConfigLockedWhileConnected` asserts the connected guard.
+
+## 41. Endpoint summary reports full paths and URLs (2026-12-01)
+
+- `GET /api/server/endpoints/summary` returns each endpoint's full URI path
+  (`/default`, `/default/discovery`) plus the live bound `port`, instead of only the last
+  path segment (`substringAfterLast('/')` produced `default` / `discovery`). Hosts stay
+  deduplicated in `addresses`.
+- Server page: address chips became a host picker (defaults to `127.0.0.1` when present,
+  else the first host). Each row renders the complete URL for that host — e.g.
+  `opc.tcp://127.0.0.1:14846/default/discovery` — with a copy button, so only one URL per
+  security config is shown instead of every host × endpoint combination.
+- Verified live: host switching rewrites both URLs, copy puts the URL on the clipboard, and
+  the port comes from the bound endpoint (not the editable form draft). `ServerSmokeTest`
+  asserts both bound endpoint URLs exist.
