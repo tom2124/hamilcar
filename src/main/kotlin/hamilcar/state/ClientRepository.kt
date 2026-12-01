@@ -32,6 +32,13 @@ object ClientRepository {
         )
     }
 
+    fun updateConnection(name: String, endpoint: String, config: String) {
+        Db.exec(
+            "UPDATE clients SET endpoint=?, config=?, updated_at=? WHERE name=?",
+            endpoint, config, java.time.Instant.now().toString(), name
+        )
+    }
+
     fun delete(name: String) {
         Db.exec("DELETE FROM clients WHERE name = ?", name)
     }

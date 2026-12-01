@@ -172,9 +172,7 @@ fun Application.configureRouting() {
                 val body = call.receive<Map<String, JsonElement>>()
                 val name = body["name"]?.jsonPrimitive?.content?.trim() ?: ""
                 val endpoint = body["endpoint"]?.jsonPrimitive?.content?.trim() ?: ""
-                val config = body["config"]?.let {
-                    if (it is kotlinx.serialization.json.JsonObject) it.toString() else it.jsonPrimitive.content
-                } ?: "{}"
+                val config = body["config"]?.let { configText(it) } ?: "{}"
                 if (name.isEmpty() || endpoint.isEmpty()) {
                     call.respond(HttpStatusCode.BadRequest, mapOf("error" to "name and endpoint are required"))
                 } else if ('/' in name) {
@@ -185,6 +183,17 @@ fun Application.configureRouting() {
                     } catch (e: Exception) {
                         call.respond(HttpStatusCode.BadRequest, mapOf("error" to (e.message ?: "client create failed")))
                     }
+                }
+            }
+
+            put("/clients/{name}") {
+                val name = call.parameters["name"] ?: ""
+                val body = call.receive<Map<String, JsonElement>>()
+                val endpoint = body["endpoint"]?.jsonPrimitive?.content ?: ""
+                try {
+                    call.respond(ClientManager.update(name, endpoint, configText(body["config"])))
+                } catch (e: IllegalArgumentException) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to (e.message ?: "client update failed")))
                 }
             }
             post("/clients/{name}/connect") {
@@ -360,4 +369,12 @@ private fun jsonValueText(element: JsonElement?): String = when (element) {
     null -> ""
     is JsonPrimitive -> element.contentOrNull ?: ""
     else -> element.toString()
+}
+
+/** Client config arrives as an embedded object or a JSON string; anything else is invalid. */
+private fun configText(element: JsonElement?): String = when (element) {
+    null -> throw IllegalArgumentException("config is required")
+    is JsonObject -> element.toString()
+    is JsonPrimitive -> element.content
+    else -> throw IllegalArgumentException("field 'config' must be a JSON object")
 }

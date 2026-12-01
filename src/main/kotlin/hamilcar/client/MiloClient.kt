@@ -81,6 +81,11 @@ class MiloClient(val dbConfig: ClientConfig) {
             { endpoints -> endpoints.stream().filter { it.securityPolicyUri == sp.uri }.findFirst() },
             { _ -> },
             { builder ->
+                // Servers surface this name in their session list; distinct from generic
+                // Milo clients so a target server can identify Hamilcar sessions.
+                builder.setApplicationName(LocalizedText.english("hamilcar"))
+                builder.setApplicationUri("urn:hamilcar:client")
+                builder.setProductUri("urn:hamilcar:client")
                 val u = username()
                 if (u != null && u.isNotEmpty()) {
                     builder.setIdentityProvider(UsernameProvider(u, password()))

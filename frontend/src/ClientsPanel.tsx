@@ -384,6 +384,9 @@ export default function ClientsPanel() {
   const eventCursor = useRef(0)
   const [invokeTarget, setInvokeTarget] = useState<SelectedNode | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
+  const [editTarget, setEditTarget] = useState<Client | null>(null)
+  const [editEndpoint, setEditEndpoint] = useState('')
+  const [editConfig, setEditConfig] = useState('{}')
 
   const load = async () => {
     try { setClients(await get<Client[]>('/api/clients')) } catch (e: any) { push(String(e), 'err') }
@@ -492,6 +495,41 @@ export default function ClientsPanel() {
     if (!confirm(`Delete client "${name}"? This cannot be undone.`)) return
     try { await del(`/api/clients/${encodeURIComponent(name)}`); push('Client deleted', 'info'); if (selected === name) setSelected(null); await load() }
     catch (e: any) { push('Delete failed: ' + String(e), 'err') }
+  }
+
+  const openEdit = (client: Client) => {
+    setEditTarget(client)
+    setEditEndpoint(client.endpoint)
+    setEditConfig(client.config)
+  }
+  const saveEdit = async () => {
+    if (!editTarget) return
+    if (!editEndpoint.trim()) {
+      push('Endpoint is required', 'err')
+      return
+    }
+    let config: unknown
+    try {
+      config = JSON.parse(editConfig)
+    } catch {
+      push('Config is not valid JSON', 'err')
+      return
+    }
+    const issues = validateClientForm(parseClientForm(editConfig), policies)
+    if (issues.length > 0) {
+      push(issues[0].message, 'err')
+      return
+    }
+    try {
+      await put(`/api/clients/${encodeURIComponent(editTarget.name)}`, {
+        endpoint: editEndpoint.trim(), config
+      })
+      push('Client updated', 'ok')
+      setEditTarget(null)
+      await load()
+    } catch (e) {
+      push('Update failed: ' + String(e), 'err')
+    }
   }
 
   const sel = clients.find(c => c.name === selected)
@@ -694,7 +732,14 @@ export default function ClientsPanel() {
             <span style={{ color: 'var(--muted)', fontSize: 13, fontFamily: 'monospace' }}>{sel.endpoint}</span>
             <div className="spacer" />
             <button className="primary" onClick={() => connect(sel.name)} disabled={sel.status === 'running' || sel.status === 'reconnecting' || sel.status === 'connecting'}>Connect</button>
-            <button className="danger" onClick={() => disconnect(sel.name)} disabled={sel.status === 'stopped' || sel.status === 'created' || sel.status === 'error'}>Disconnect</button>
+            <button onClick={() => disconnect(sel.name)} disabled={sel.status === 'stopped' || sel.status === 'created' || sel.status === 'error'}>Disconnect</button>
+            <button
+              onClick={() => openEdit(sel)}
+              disabled={sel.status === 'running' || sel.status === 'reconnecting' || sel.status === 'connecting'}
+              title={sel.status === 'running' || sel.status === 'reconnecting' || sel.status === 'connecting'
+                ? 'Disconnect to edit the connection settings'
+                : 'Edit endpoint and connection config'}
+            >✎ Edit</button>
             <button className="danger" onClick={() => removeClient(sel.name)}>🗑 Delete</button>
           </div>
           {sel.lastError && <div className="error-box" style={{ marginBottom: '0.75rem' }}>⚠ {sel.lastError}</div>}
@@ -894,6 +939,25 @@ export default function ClientsPanel() {
         </div>
         <ClientConfigEditor value={newConfig} onChange={setNewConfig} supported={policies} />
       </Modal>
+      )}
+
+      {editTarget && (
+        <Modal
+          title={`Edit client ${editTarget.name}`}
+          onClose={() => setEditTarget(null)}
+          footer={(
+            <>
+              <button onClick={() => setEditTarget(null)}>Cancel</button>
+              <button className="primary" onClick={saveEdit}>Save changes</button>
+            </>
+          )}
+        >
+          <div className="grid-2">
+            <div className="field"><label>Name</label><input value={editTarget.name} readOnly /></div>
+            <div className="field"><label>Endpoint</label><input value={editEndpoint} onChange={e => setEditEndpoint(e.target.value)} /></div>
+          </div>
+          <ClientConfigEditor value={editConfig} onChange={setEditConfig} supported={policies} />
+        </Modal>
       )}
       {sel && <ClientLogPanel clientName={sel.name} />}
 

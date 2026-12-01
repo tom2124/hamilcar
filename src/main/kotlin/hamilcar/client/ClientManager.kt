@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.Json
 import java.util.concurrent.ConcurrentHashMap
 
@@ -74,6 +75,28 @@ object ClientManager {
         }
         val updated = JsonObject(root + ("hideRefreshEvents" to JsonPrimitive(hideRefreshEvents)))
         ClientRepository.updateConfig(name, updated.toString())
+        return ClientRepository.get(name)!!
+    }
+
+    /** Replace a disconnected client's endpoint and connection config. */
+    fun update(name: String, endpoint: String, config: String): ClientConfig {
+        ClientRepository.get(name) ?: throw IllegalArgumentException("client '$name' not found")
+        if (runtimes.containsKey(name)) {
+            throw IllegalArgumentException("client '$name' is connected; disconnect before editing it")
+        }
+        val trimmedEndpoint = endpoint.trim()
+        require(trimmedEndpoint.isNotEmpty()) { "endpoint is required" }
+        val root = try {
+            Json.parseToJsonElement(config).jsonObject
+        } catch (e: Exception) {
+            throw IllegalArgumentException("config is not a valid JSON object: ${e.message}")
+        }
+        root["securityPolicy"]?.let { policy ->
+            val name = policy.jsonPrimitive.content
+            hamilcar.security.SecurityPolicies.parse(name)
+        }
+        ClientRepository.updateConnection(name, trimmedEndpoint, root.toString())
+        LogRepository.log("client/$name", "info", "Configuration updated (endpoint=$trimmedEndpoint)")
         return ClientRepository.get(name)!!
     }
 

@@ -247,4 +247,58 @@ class ClientIntegrationTest {
         assertEquals("true", Json.parseToJsonElement(shown.config)
             .jsonObject["hideRefreshEvents"]?.jsonPrimitive?.content)
     }
+
+    @Test
+    fun clientIdentifiesAsHamilcar() {
+        val srv = startServer(4855)
+        val mc = MiloClient(ClientConfig(
+            name = "ident", endpoint = "opc.tcp://127.0.0.1:4855/default",
+            config = """{"securityPolicy":"None"}"""
+        ))
+        mc.connect()
+
+        val description = srv.getServer().sessionManager.allSessions.first().clientDescription
+        assertEquals("hamilcar", description.applicationName.text)
+        assertEquals("urn:hamilcar:client", description.applicationUri)
+
+        mc.disconnect()
+        srv.shutdown().get(10, TimeUnit.SECONDS)
+    }
+
+    @Test
+    fun clientConnectionConfigUpdates() {
+        System.setProperty("HAMILCAR_DATA_DIR", tmp.toString())
+        Db.connect(); Db.initSchema(); Db.seedServer()
+        ClientRepository.create("cfg", "opc.tcp://localhost:1/default",
+            """{"securityPolicy":"None","hideRefreshEvents":false}""")
+
+        val updated = ClientManager.update("cfg", "opc.tcp://localhost:2/default",
+            """{"securityPolicy":"None","requestTimeoutMs":5000,"hideRefreshEvents":false}""")
+        assertEquals("opc.tcp://localhost:2/default", updated.endpoint)
+        val root = Json.parseToJsonElement(updated.config).jsonObject
+        assertEquals("5000", root["requestTimeoutMs"]?.jsonPrimitive?.content)
+        assertEquals("false", root["hideRefreshEvents"]?.jsonPrimitive?.content)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            ClientManager.update("cfg", "opc.tcp://localhost:2/default", """{"securityPolicy":"NoSuchPolicy"}""")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ClientManager.update("missing", "opc.tcp://localhost/default", "{}")
+        }
+    }
+
+    @Test
+    fun clientConfigLockedWhileConnected() {
+        val srv = startServer(4856)
+        ClientRepository.create("live", "opc.tcp://127.0.0.1:4856/default", """{"securityPolicy":"None"}""")
+        assertTrue(ClientManager.connect("live").ok)
+
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            ClientManager.update("live", "opc.tcp://127.0.0.1:4856/default", """{"securityPolicy":"None"}""")
+        }
+        assertTrue(error.message!!.contains("connected"))
+
+        ClientManager.disconnect("live")
+        srv.shutdown().get(10, TimeUnit.SECONDS)
+    }
 }

@@ -559,20 +559,31 @@ export type ClientForm = {
   username: string
   password: string
   requestTimeoutMs: string
+  /** Keys the editor does not surface (e.g. hideRefreshEvents), preserved on save. */
+  extra: Record<string, unknown>
+}
+
+const CLIENT_KEYS: Record<string, true> = {
+  securityPolicy: true, username: true, password: true, requestTimeoutMs: true
 }
 
 export function parseClientForm(text: string): ClientForm {
   const root = parseJsonObject(text)
+  const extra: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(root)) {
+    if (!CLIENT_KEYS[key]) extra[key] = value
+  }
   return {
     securityPolicy: asString(root.securityPolicy) || 'None',
     username: asString(root.username),
     password: asString(root.password),
-    requestTimeoutMs: asString(root.requestTimeoutMs)
+    requestTimeoutMs: asString(root.requestTimeoutMs),
+    extra
   }
 }
 
 export function serializeClientForm(form: ClientForm): string {
-  const root: Record<string, unknown> = { securityPolicy: form.securityPolicy }
+  const root: Record<string, unknown> = { ...form.extra, securityPolicy: form.securityPolicy }
   if (form.username.trim()) {
     root.username = form.username.trim()
     root.password = form.password

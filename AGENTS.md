@@ -980,3 +980,20 @@ Scope: remove dead weight and fix defects that needed no product decisions.
 - `ClientRepository.delete()` replaces the direct `Db.exec` in `ClientManager.delete`.
 - Tests: `DbTest` also asserts the `server_presets` table exists. `./gradlew test` and
   `frontend` `tsc`/`vite build` pass.
+
+## 40. Editable client config and UA client identity (2026-12-01)
+
+- Client endpoint + connection config are editable after creation: `PUT /api/clients/{name}`
+  (`endpoint`, `config`) with a disabled-while-connected guard (400 "disconnect before
+  editing") so a live session never silently diverges from the stored row. Name remains the
+  immutable key. Config saves validate the JSON object and any `securityPolicy` against
+  `SecurityPolicies`; unknown keys such as `hideRefreshEvents` survive an edit.
+- UI: an `✎ Edit` button in the client header opens a modal (name read-only, endpoint,
+  structured config editor). The editor model keeps unknown config keys in an `extra` map so
+  round-tripping never drops preferences.
+- Embedded Milo clients now identify as `hamilcar`: `ApplicationName`, `ApplicationUri` and
+  `ProductUri` are set in the `OpcUaClientConfigBuilder`, so target servers list Hamilcar
+  sessions by name instead of a generic Milo client.
+- Tests: `clientIdentifiesAsHamilcar` asserts the server-side session description;
+  `clientConnectionConfigUpdates` covers persistence, extra-key preservation, invalid policy
+  and unknown client; `clientConfigLockedWhileConnected` asserts the connected guard.
