@@ -67,11 +67,12 @@ class HamilcarServer(
                         )
                     endpoints.add(builder.copy().setTransportProfile(org.eclipse.milo.opcua.stack.core.transport.TransportProfile.TCP_UASC_UABINARY).setBindPort(port).build())
                 }
-                // Discovery endpoint (no security)
+                // Discovery endpoint (no security). Server-wide and conventional: Milo advertises
+                // endpoints whose path ends with "/discovery" in the ApplicationDescription.
                 val disc = org.eclipse.milo.opcua.sdk.server.EndpointConfig.newBuilder()
                     .setBindAddress(bindAddress)
                     .setHostname(hostname)
-                    .setPath(serverPath + "/discovery")
+                    .setPath("/discovery")
                     .setCertificate(certificate)
                     .setSecurityPolicy(SecurityPolicy.None)
                     .setSecurityMode(MessageSecurityMode.None)

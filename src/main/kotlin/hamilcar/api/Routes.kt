@@ -148,8 +148,8 @@ fun Application.configureRouting() {
                 val eps = ServerManager.endpointsDetailed()
                 val addresses = eps.mapNotNull { runCatching { java.net.URI.create(it.endpointUrl).host }.getOrNull() }
                     .distinct()
-                // Keep the full path: the discovery endpoint is "<server>/discovery", not just
-                // its last segment. substringAfterLast('') previously reported "discovery".
+                // Keep the full path: endpoints are "/<server>" and the server-wide
+                // "/discovery", not just their last segment ("default" / "discovery").
                 val configs = eps.map { endpoint ->
                     val path = runCatching { java.net.URI.create(endpoint.endpointUrl).path }.getOrNull()
                         ?.takeIf { it.isNotBlank() } ?: "/"

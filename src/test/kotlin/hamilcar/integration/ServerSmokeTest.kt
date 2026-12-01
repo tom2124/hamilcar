@@ -45,7 +45,18 @@ class ServerSmokeTest {
 
         val urls = srv.endpointsAsStrings()
         assertTrue(urls.any { it.endsWith("/default") }, "missing main endpoint: $urls")
-        assertTrue(urls.any { it.endsWith("/default/discovery") }, "missing discovery endpoint: $urls")
+        assertTrue(urls.any { it.endsWith("/discovery") }, "missing discovery endpoint: $urls")
+        assertTrue(urls.none { it.endsWith("/default/discovery") }, "discovery must be server-wide: $urls")
+
+        // The discovery endpoint answers GetEndpoints and yields a usable session.
+        val discoveryClient = OpcUaClient.create("opc.tcp://127.0.0.1:4841/discovery")
+        discoveryClient.connect()
+        val raw = discoveryClient.readValue(0.0, TimestampsToReturn.Both, NodeId.parse("i=2256")).value.value
+        val status = (raw as org.eclipse.milo.opcua.stack.core.types.builtin.ExtensionObject)
+            .decode(discoveryClient.getStaticEncodingContext())
+            as org.eclipse.milo.opcua.stack.core.types.structured.ServerStatusDataType
+        assertEquals(org.eclipse.milo.opcua.stack.core.types.enumerated.ServerState.Running, status.state)
+        discoveryClient.disconnect()
 
         val client = OpcUaClient.create("opc.tcp://127.0.0.1:4841/default")
         client.connect()
