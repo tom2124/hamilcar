@@ -1097,3 +1097,28 @@ Findings and fixes:
 - Verified live against opcplc: source/alarm subscriptions show `Bad_NotSupported`; the
   folder and Server subscriptions deliver `Door Open`/`Door Closed` (TripAlarmType i=10751)
   plus refresh markers; the [E] buttons and toast behave as described in the browser.
+
+## 45. Client screen redesign: pinned browser + detail pane (2026-12-02)
+
+- The Clients page is now a fixed-height workspace instead of one long scrolling card
+  (`.clients-page`, height `calc(100vh - 3rem)`): header, client tabs, a compact client bar,
+  then a two-column split.
+  - Left: `.browser-pane` (380 px, `flex: 0 0 380px`) with the node browser; it fills the
+    available height and scrolls internally.
+  - Right: `.details-pane` (`overflow-y: auto`) with Subscriptions, Event subscriptions and
+    Live events as separate cards.
+  - The client log dock stays fixed at the bottom; `.with-log` reserves 232 px so the split
+    never hides behind it. The page itself never scrolls on this tab.
+- Node browser improvements:
+  - Rows are single-line: name with ellipsis + tooltip (name, node class, full NodeId),
+    data type, then a fixed action cluster `[R] [W] [S]` / `[E]` / `[I]`; long names no
+    longer wrap or push the actions away.
+  - Clicking a row selects it (highlight) and the footer shows its NodeId with **Copy id**.
+  - A filter box narrows the *loaded* tree by name or NodeId while keeping matching
+    ancestors visible and expanded (lazy-loaded children are not fetched by the filter).
+  - Row actions use compact `.tree-action` buttons; dimmed `[E]` still means
+    `EventNotifier=0`.
+  - Short viewports (`max-height: 840px`) hide the legend and tighten padding.
+- Verified in the browser at 1400x900 and 1100x760: fixed split, tree scrolls inside its
+  pane (30 rows, scrollHeight 713 vs clientHeight 182 at the narrow size), page `main`
+  does not scroll, log dock visible, selection/copy/filter work.

@@ -3,6 +3,7 @@ import { get, post, put, del } from './api'
 import { useToast } from './toast'
 import ClientConfigEditor from './forms/ClientConfigEditor'
 import { Modal } from './Modal'
+import { copyText } from './clipboard'
 import { SUPPORTED_POLICIES_FALLBACK, parseClientForm, validateClientForm } from './forms/model'
 
 type Client = { name: string; endpoint: string; config: string; status: string; lastError: string | null; managed?: boolean }
@@ -27,6 +28,8 @@ function BrowseTree({ clientName, onRead, onWrite, onSubscribe, onInvoke, onEven
 }) {
   const [roots, setRoots] = useState<TreeNode[]>([])
   const [loading, setLoading] = useState(false)
+  const [filter, setFilter] = useState('')
+  const [selected, setSelected] = useState<TreeNode | null>(null)
   const { push } = useToast()
   const pushRef = useRef(push)
   pushRef.current = push
@@ -36,6 +39,7 @@ function BrowseTree({ clientName, onRead, onWrite, onSubscribe, onInvoke, onEven
     try {
       const r = await get<BrowseRow[]>(`/api/clients/${encodeURIComponent(clientName)}/browse`)
       setRoots(r.map(x => ({ name: x.browseName, nodeId: x.nodeId, nodeClass: x.nodeClass, parentId: 'i=85', dataType: x.dataType, eventNotifier: x.eventNotifier, hasChildren: x.hasChildren === undefined ? undefined : x.hasChildren === 'true', children: [], loaded: false, expanded: false })))
+      setSelected(null)
     } catch (e: any) { pushRef.current('Browse failed: ' + String(e), 'err') }
     finally { setLoading(false) }
   }, [clientName])
@@ -58,6 +62,25 @@ function BrowseTree({ clientName, onRead, onWrite, onSubscribe, onInvoke, onEven
     setRoots([...roots])
   }
 
+  const query = filter.trim().toLowerCase()
+  // Filter loaded nodes only: matching nodes stay visible together with their ancestors.
+  const matches = (node: TreeNode): boolean => {
+    if (!query) return true
+    if (node.name.toLowerCase().includes(query) || node.nodeId.toLowerCase().includes(query)) return true
+    return (node.children ?? []).some(matches)
+  }
+
+  const copySelectedId = async () => {
+    if (!selected) return
+    if (await copyText(selected.nodeId)) push('Node id copied', 'ok')
+    else push('Copy blocked by the browser', 'err')
+  }
+
+  const action = (label: string, title: string, onClick: () => void, muted = false) => (
+    <button className={muted ? 'tree-action muted' : 'tree-action'} title={title}
+      onClick={event => { event.stopPropagation(); onClick() }}>{label}</button>
+  )
+
   const renderNode = (node: TreeNode, depth: number): JSX.Element => {
     // hasChildren is probed by the backend (ground truth); the node-class check is only a
     // fallback for when the probe failed and the flag is absent.
@@ -66,66 +89,65 @@ function BrowseTree({ clientName, onRead, onWrite, onSubscribe, onInvoke, onEven
     // from nodes that report 0), so [E] is offered and the server's answer is shown.
     const eventCandidate = node.nodeClass === 'Object' || node.nodeClass === 'View'
     const advertisesEvents = ((Number(node.eventNotifier ?? 0)) & 0x01) !== 0
+    const children = (node.children ?? []).filter(matches)
+    // While filtering, matching subtrees are shown expanded.
+    const expanded = query ? children.length > 0 : node.expanded
     return (
-    <div key={node.nodeId} style={{ paddingLeft: depth * 14 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '2px 4px', borderRadius: 4 }}>
-        {expandable ? (
-          <span onClick={(e) => { e.stopPropagation(); toggle(node) }} style={{ width: 14, textAlign: 'center', cursor: 'pointer', color: 'var(--muted)' }}>
-            {node.loading ? '…' : node.expanded ? '▾' : '▸'}
+      <div key={node.nodeId}>
+        <div className={selected?.nodeId === node.nodeId ? 'tree-row selected' : 'tree-row'}
+          style={{ paddingLeft: depth * 14 + 4 }}
+          onClick={() => setSelected(node)}>
+          {expandable ? (
+            <span className="tree-toggle" onClick={e => { e.stopPropagation(); toggle(node) }}>
+              {node.loading ? '…' : expanded ? '▾' : '▸'}
+            </span>
+          ) : (
+            <span className="tree-toggle" />
+          )}
+          <span className="tree-name" title={`${node.name} (${node.nodeClass})\n${node.nodeId}`}>{node.name}</span>
+          {node.nodeClass === 'Variable' && node.dataType && (
+            <span className="tree-type">{node.dataType}</span>
+          )}
+          <span className="tree-actions">
+            {eventCandidate && action('[E]',
+              advertisesEvents
+                ? 'Subscribe to events from this notifier'
+                : 'EventNotifier=0: this node does not advertise events. Some servers still deliver them; others reject the subscription and show the error.',
+              () => onEvents(node.nodeId), !advertisesEvents)}
+            {node.nodeClass === 'Method' && action('[I]', 'Invoke this method',
+              () => onInvoke({ nodeId: node.nodeId, nodeClass: node.nodeClass, parentId: node.parentId }))}
+            {node.nodeClass === 'Variable' && <>
+              {action('[R]', 'Read this node', () => onRead(node.nodeId))}
+              {action('[W]', 'Write to this node', () => onWrite(node.nodeId))}
+              {action('[S]', 'Subscribe to this node', () => onSubscribe(node.nodeId))}
+            </>}
           </span>
-        ) : (
-          <span style={{ width: 14 }} />
-        )}
-        <span style={{ fontSize: 13, fontFamily: 'monospace', wordBreak: 'break-all' }}>{node.name}</span>
-        {node.nodeClass === 'Variable' && node.dataType && (
-          <span style={{ fontSize: 11, color: 'var(--accent)', marginLeft: 6 }}>{node.dataType}</span>
-        )}
-        {eventCandidate && (
-          <button className="small"
-            title={advertisesEvents
-              ? 'Subscribe to events from this notifier'
-              : 'EventNotifier=0: this node does not advertise events. Some servers still deliver them; others reject the subscription and show the error.'}
-            style={{ padding: '0 4px', fontSize: 11, color: advertisesEvents ? 'var(--accent)' : 'var(--muted)', border: 'none', background: 'transparent' }}
-            onClick={event => { event.stopPropagation(); onEvents(node.nodeId) }}>[E]</button>
-        )}
-        {node.nodeClass === 'Method' && (
-          <button className="small" title="Invoke this method"
-            style={{ padding: '0 4px', fontSize: 11, color: 'var(--accent)', border: 'none', background: 'transparent' }}
-            onClick={() => onInvoke({ nodeId: node.nodeId, nodeClass: node.nodeClass, parentId: node.parentId })}>[I]</button>
-        )}
-        {node.nodeClass === 'Variable' && (
-          <span style={{ display: 'inline-flex', gap: 2, marginLeft: 6 }}
-            onClick={event => event.stopPropagation()}>
-            <button className="small" title="Read this node"
-              style={{ padding: '0 4px', fontSize: 11, color: 'var(--accent)', border: 'none', background: 'transparent' }}
-              onClick={() => onRead(node.nodeId)}>[R]</button>
-            <button className="small" title="Write to this node"
-              style={{ padding: '0 4px', fontSize: 11, color: 'var(--accent)', border: 'none', background: 'transparent' }}
-              onClick={() => onWrite(node.nodeId)}>[W]</button>
-            <button className="small" title="Subscribe to this node"
-              style={{ padding: '0 4px', fontSize: 11, color: 'var(--accent)', border: 'none', background: 'transparent' }}
-              onClick={() => onSubscribe(node.nodeId)}>[S]</button>
-          </span>
-        )}
-        <span style={{ fontSize: 10, color: 'var(--muted)', marginLeft: 6 }}>{node.nodeClass}</span>
+        </div>
+        {expanded && children.map(c => renderNode(c, depth + 1))}
       </div>
-      {node.expanded && node.children && node.children.map(c => renderNode(c, depth + 1))}
-    </div>
-  )
+    )
   }
 
   return (
-    <div>
-      <div className="row" style={{ marginBottom: '0.5rem' }}>
-        <button onClick={loadRoot} className="small">↻ Refresh root</button>
+    <div className="browser-body">
+      <div className="browser-toolbar">
+        <input placeholder="Filter loaded nodes" value={filter} onChange={e => setFilter(e.target.value)} />
+        <button className="small" onClick={loadRoot} title="Reload the root folder">↻</button>
         {loading && <span style={{ color: 'var(--muted)', fontSize: 12 }}>Loading…</span>}
       </div>
-      <div style={{ background: 'var(--subtle-bg)', border: '1px solid var(--border)', borderRadius: 6, padding: '0.5rem', maxHeight: 400, overflow: 'auto' }}>
+      <div className="browser-tree">
         {roots.length === 0 && !loading && <div style={{ color: 'var(--muted)', fontSize: 13 }}>No nodes found.</div>}
-        {roots.map(n => renderNode(n, 0))}
+        {roots.filter(matches).map(n => renderNode(n, 0))}
       </div>
-      <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: '0.4rem' }}>
-        Use [R] to read, [W] to write, [S] to subscribe to values, [E] to subscribe to events (dimmed = the node reports EventNotifier=0), and [I] to invoke a method. Click ▸/▾ to expand/collapse.
+      <div className="browser-legend"
+        title="Dimmed [E]: the node reports EventNotifier=0; the server may still accept the subscription and will say so.">
+        [R] read · [W] write · [S] subscribe · [E] events · [I] invoke
+      </div>
+      <div className="tree-footer">
+        <span className="tree-footer-id" title={selected?.nodeId ?? ''}>
+          {selected ? selected.nodeId : 'Click a row to select it'}
+        </span>
+        <button className="small" disabled={!selected} onClick={copySelectedId}>Copy id</button>
       </div>
     </div>
   )
@@ -695,13 +717,15 @@ export default function ClientsPanel() {
     severity >= 800 ? 'critical' : severity >= 600 ? 'high' : severity >= 400 ? 'medium' : severity > 0 ? 'low' : 'info'
 
   return (
-    <div className="col" style={{ maxWidth: 1100, paddingBottom: sel ? 240 : 0 }}>
+    <div className={sel ? 'clients-page with-log' : 'col'}>
       <header className="row">
         <div>
           <h1>Clients</h1>
-          <p style={{ color: 'var(--muted)', margin: '0.25rem 0 0', fontSize: 14 }}>
-            Connect embedded Milo clients to OPC-UA servers.
-          </p>
+          {!sel && (
+            <p style={{ color: 'var(--muted)', margin: '0.25rem 0 0', fontSize: 14 }}>
+              Connect embedded Milo clients to OPC-UA servers.
+            </p>
+          )}
         </div>
         <div className="spacer" />
         <span className="badge neutral">{clients.length} client{clients.length !== 1 ? 's' : ''}</span>
@@ -731,14 +755,14 @@ export default function ClientsPanel() {
       )}
 
       {sel && (
-        <div className="card">
-          <div className="row" style={{ marginBottom: '0.75rem' }}>
+        <div className="card client-bar">
+          <div className="row">
             <h2>{sel.name}</h2>
             <StatusBadge status={sel.status} />
             {sel.managed && (
               <span className="badge info" title="Follows the embedded server: name, endpoint and security are managed automatically">managed</span>
             )}
-            <span style={{ color: 'var(--muted)', fontSize: 13, fontFamily: 'monospace' }}>{sel.endpoint}</span>
+            <span className="client-endpoint">{sel.endpoint}</span>
             <div className="spacer" />
             {sel.managed ? (
               <span style={{ color: 'var(--muted)', fontSize: 12 }}>Connects and disconnects with the server</span>
@@ -757,10 +781,18 @@ export default function ClientsPanel() {
               </>
             )}
           </div>
-          {sel.lastError && <div className="error-box" style={{ marginBottom: '0.75rem' }}>⚠ {sel.lastError}</div>}
+          {sel.lastError && <div className="error-box" style={{ marginTop: '0.5rem' }}>⚠ {sel.lastError}</div>}
+        </div>
+      )}
 
-          <div className="section" style={{ marginTop: '1rem' }}>
-            <h3 style={{ marginBottom: '0.5rem' }}>Browse</h3>
+      {sel && (
+        <div className="client-split">
+          <aside className="card browser-pane">
+            <div className="row">
+              <h3>Browse</h3>
+              <div className="spacer" />
+              <span style={{ color: 'var(--muted)', fontSize: 11 }} title={sel.endpoint}>{sel.name}</span>
+            </div>
             {sel.status === 'running' || sel.status === 'reconnecting' ? (
               <BrowseTree clientName={sel.name}
                 onRead={readNodeNow}
@@ -771,9 +803,9 @@ export default function ClientsPanel() {
             ) : (
               <div className="warn-box">Connect the client to browse its address space.</div>
             )}
-          </div>
-
-          <div className="section">
+          </aside>
+          <div className="details-pane">
+          <div className="card">
             <h3 style={{ marginBottom: '0.5rem' }}>Subscriptions</h3>
             {subscriptions.length === 0 ? (
               <div style={{ color: 'var(--muted)', fontSize: 13 }}>No subscriptions. Use [S] on a node.</div>
@@ -797,7 +829,7 @@ export default function ClientsPanel() {
             )}
           </div>
 
-          <div className="section">
+          <div className="card">
             <h3 style={{ marginBottom: '0.5rem' }}>Event subscriptions</h3>
             {eventSubscriptions.length === 0 ? (
               <div style={{ color: 'var(--muted)', fontSize: 13 }}>
@@ -835,7 +867,7 @@ export default function ClientsPanel() {
             )}
           </div>
 
-          <div className="section">
+          <div className="card">
             <div className="row" style={{ marginBottom: '0.5rem' }}>
               <h3>Live events</h3>
               {eventDropped > 0 && (
@@ -934,6 +966,7 @@ export default function ClientsPanel() {
                 </div>
               ))}
             </div>
+          </div>
           </div>
         </div>
       )}

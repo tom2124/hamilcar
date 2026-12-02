@@ -187,6 +187,74 @@ pre.code {
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; }
 
+/* Clients page: full-height split with a pinned browser on the left, details on the right,
+   and room reserved above the fixed client log dock. */
+.clients-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  height: calc(100vh - 3rem);
+  min-height: 0;
+}
+.clients-page.with-log { padding-bottom: 232px; }
+.client-bar { padding: 0.6rem 1rem; }
+.client-endpoint {
+  color: var(--muted); font-size: 13px; font-family: ui-monospace, monospace;
+  max-width: 44vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.client-split { display: flex; gap: 0.75rem; flex: 1; min-height: 0; }
+.browser-pane {
+  flex: 0 0 380px; min-width: 300px; display: flex; flex-direction: column;
+  gap: 0.5rem; min-height: 0; padding: 0.75rem; overflow: hidden;
+}
+.details-pane {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.75rem;
+  overflow-y: auto; overflow-x: hidden; padding-right: 2px;
+}
+.browser-body { flex: 1; display: flex; flex-direction: column; gap: 0.4rem; min-height: 0; }
+.browser-toolbar { display: flex; align-items: center; gap: 0.4rem; }
+.browser-toolbar input { flex: 1; min-width: 0; }
+.browser-tree {
+  flex: 1; min-height: 120px; overflow: auto;
+  background: var(--subtle-bg); border: 1px solid var(--border); border-radius: 6px;
+  padding: 0.25rem;
+}
+.tree-row {
+  display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 0; border-radius: 4px;
+  cursor: default;
+}
+.tree-row:hover { background: var(--hover-bg); }
+.tree-row.selected { background: var(--hover-bg); box-shadow: inset 2px 0 0 var(--accent); }
+.tree-toggle {
+  width: 14px; flex: none; text-align: center; cursor: pointer; color: var(--muted);
+  font-size: 12px; user-select: none;
+}
+.tree-name {
+  flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: 13px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tree-type { flex: none; font-size: 10px; color: var(--accent); }
+.tree-actions { display: flex; gap: 1px; flex: none; }
+.tree-action {
+  padding: 0 3px; border: none; background: transparent; font-size: 11px; font-weight: 600;
+  color: var(--accent); min-width: 18px;
+}
+.tree-action:hover { background: transparent; border-color: transparent; text-decoration: underline; }
+.tree-action.muted { color: var(--muted); }
+.browser-legend { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tree-footer { display: flex; align-items: center; gap: 0.4rem; border-top: 1px solid var(--border); padding-top: 0.4rem; }
+.tree-footer-id {
+  flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: 11px;
+  color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* Short viewports: the log dock and page chrome leave little room for the tree. */
+@media (max-height: 840px) {
+  .clients-page { gap: 0.5rem; }
+  .browser-legend { display: none; }
+  .browser-tree { min-height: 80px; }
+  .browser-pane, .client-bar { padding: 0.5rem 0.75rem; }
+}
+
 .tabbar {
   display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 1rem;
 }
