@@ -62,7 +62,10 @@ function BrowseTree({ clientName, onRead, onWrite, onSubscribe, onInvoke, onEven
     // hasChildren is probed by the backend (ground truth); the node-class check is only a
     // fallback for when the probe failed and the flag is absent.
     const expandable = node.hasChildren ?? (node.nodeClass === 'Object' || node.nodeClass === 'Folder' || node.nodeClass === 'ObjectType' || node.nodeClass === 'Method')
-    const eventCapable = (node.nodeClass === 'Object' || node.nodeClass === 'View') && (((Number(node.eventNotifier ?? 0)) & 0x01) !== 0)
+    // Any Object/View may be a notifier: EventNotifier is advisory (some servers emit
+    // from nodes that report 0), so [E] is offered and the server's answer is shown.
+    const eventCandidate = node.nodeClass === 'Object' || node.nodeClass === 'View'
+    const advertisesEvents = ((Number(node.eventNotifier ?? 0)) & 0x01) !== 0
     return (
     <div key={node.nodeId} style={{ paddingLeft: depth * 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '2px 4px', borderRadius: 4 }}>
@@ -77,9 +80,12 @@ function BrowseTree({ clientName, onRead, onWrite, onSubscribe, onInvoke, onEven
         {node.nodeClass === 'Variable' && node.dataType && (
           <span style={{ fontSize: 11, color: 'var(--accent)', marginLeft: 6 }}>{node.dataType}</span>
         )}
-        {eventCapable && (
-          <button className="small" title="Subscribe to events from this notifier"
-            style={{ padding: '0 4px', fontSize: 11, color: 'var(--accent)', border: 'none', background: 'transparent' }}
+        {eventCandidate && (
+          <button className="small"
+            title={advertisesEvents
+              ? 'Subscribe to events from this notifier'
+              : 'EventNotifier=0: this node does not advertise events. Some servers still deliver them; others reject the subscription and show the error.'}
+            style={{ padding: '0 4px', fontSize: 11, color: advertisesEvents ? 'var(--accent)' : 'var(--muted)', border: 'none', background: 'transparent' }}
             onClick={event => { event.stopPropagation(); onEvents(node.nodeId) }}>[E]</button>
         )}
         {node.nodeClass === 'Method' && (
@@ -119,7 +125,7 @@ function BrowseTree({ clientName, onRead, onWrite, onSubscribe, onInvoke, onEven
         {roots.map(n => renderNode(n, 0))}
       </div>
       <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: '0.4rem' }}>
-        Use [R] to read, [W] to write, [S] to subscribe to values, [E] to subscribe to events, and [I] to invoke a method. Click ▸/▾ to expand/collapse.
+        Use [R] to read, [W] to write, [S] to subscribe to values, [E] to subscribe to events (dimmed = the node reports EventNotifier=0), and [I] to invoke a method. Click ▸/▾ to expand/collapse.
       </div>
     </div>
   )

@@ -206,14 +206,28 @@ class ClientIntegrationTest {
         ))
         mc.connect()
 
-        // A Variable is not an event notifier.
-        assertThrows(RuntimeException::class.java) {
+        // EventNotifier is advisory: the node is attempted and the server's rejection is
+        // surfaced (a client-side guess used to hide what the server actually said).
+        val rejection = assertThrows(IllegalStateException::class.java) {
             mc.subscribeEvents("ns=2;s=app/temp", 500)
         }
+        assertTrue(rejection.message!!.contains("Server rejected"), rejection.message)
 
         // Server Object is the root notifier, so this works against any event-capable server.
         assertThrows(RuntimeException::class.java) { mc.subscribeEvents("i=2253", 50) }
         mc.subscribeEvents("i=2253", 200)
+
+        // Subscribing triggers a ConditionRefresh so existing conditions are replayed; the
+        // server brackets the replay with RefreshStart/RefreshEnd (i=2787/i=2788).
+        val refreshDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        var refreshed = false
+        while (System.nanoTime() < refreshDeadline && !refreshed) {
+            refreshed = mc.eventsSince(0, 200).events.any {
+                it.eventType == "i=2787" || it.eventType == "i=2788"
+            }
+            if (!refreshed) Thread.sleep(100)
+        }
+        assertTrue(refreshed, "expected a condition refresh after subscribing")
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12)
         var alarm: hamilcar.model.ClientEvent? = null
         while (System.nanoTime() < deadline && alarm == null) {

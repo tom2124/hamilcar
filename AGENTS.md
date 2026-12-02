@@ -1064,3 +1064,36 @@ Scope: remove dead weight and fix defects that needed no product decisions.
 - Verified against the real system clipboard: `http://192.168.1.160:18080` (`isSecureContext`
   false, `navigator.clipboard` undefined) copies `/default`; `http://localhost:18080` copies
   `/discovery` through the async API.
+
+## 44. Event subscription diagnostics vs. Microsoft OPC PLC (2026-12-02)
+
+Investigated with `mcr.microsoft.com/iotedge/opc-plc:2.12.48` (`--alm`, `--ses`, `--dalm`).
+Findings and fixes:
+
+- **`[E]` is the EventNotifier attribute, not "this node emits events".** opcplc's
+  deterministic-alarm sources (`VendingMachine1`) and alarm conditions
+  (`VendingMachine1_DoorOpen`) report `EventNotifier=None`; the server raises the events on
+  the condition node and propagates them to the notifier ancestors (the `VendingMachines`
+  folder and the Server object, both `EventNotifier=SubscribeToEvents`). Subscribing to the
+  source/condition directly is rejected by the server with `Bad_NotSupported` — UaExpert
+  cannot do it either; it subscribes to a notifier and refreshes.
+- **No client-side EventNotifier gate any more.** `MiloClient.subscribeEvents` used to
+  require bit 1 and refused other nodes, hiding the server's answer. It now always creates
+  the event monitored item and surfaces the per-item status:
+  `Server rejected the event subscription for '<id>': StatusCode[name=Bad_NotSupported…]`.
+  The UI offers a dimmed `[E]` on every Object/View (bright = EventNotifier advertises
+  events) so any node can be attempted; failures appear in a toast and the client log.
+- **ConditionRefresh after subscribe.** Like other clients, `subscribeEvents` now invokes
+  `ConditionType.ConditionRefresh` (ObjectId `i=2782`, MethodId `i=3875`, SubscriptionId)
+  so existing/retained conditions are replayed; RefreshStart/RefreshEnd (i=2787/i=2788) are
+  delivered and remain hidden by default. Unsupported servers are logged at INFO, never
+  fatal. `ClientIntegrationTest` asserts the markers arrive from the embedded server.
+- **Event queue size.** Milo's default monitored-item queue is 1, so bursts and refresh
+  replays overflowed and dropped events (EventQueueOverflow i=3035). Event items now request
+  a queue of 1000.
+- **Browse dedupe.** Servers return one reference per reference type; opcplc lists each
+  alarm source twice (Organizes + HasEventSource). `browse()` now returns each `nodeId`
+  once, so the tree no longer shows duplicates (React key collisions).
+- Verified live against opcplc: source/alarm subscriptions show `Bad_NotSupported`; the
+  folder and Server subscriptions deliver `Door Open`/`Door Closed` (TripAlarmType i=10751)
+  plus refresh markers; the [E] buttons and toast behave as described in the browser.

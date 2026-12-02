@@ -14,11 +14,13 @@ import org.eclipse.milo.opcua.sdk.client.subscriptions.OpcUaSubscription
 import org.eclipse.milo.opcua.stack.core.AttributeId
 import org.eclipse.milo.opcua.stack.core.NodeIds
 import org.eclipse.milo.opcua.stack.core.types.builtin.*
+import org.eclipse.milo.opcua.stack.core.types.builtin.unsigned.Unsigned
 import org.eclipse.milo.opcua.stack.core.types.enumerated.BrowseDirection
 import org.eclipse.milo.opcua.stack.core.types.enumerated.BrowseResultMask
 import org.eclipse.milo.opcua.stack.core.types.enumerated.NodeClass
 import org.eclipse.milo.opcua.stack.core.types.enumerated.TimestampsToReturn
 import org.eclipse.milo.opcua.stack.core.types.structured.BrowseDescription
+import org.eclipse.milo.opcua.stack.core.types.structured.CallMethodRequest
 import org.eclipse.milo.opcua.stack.core.types.structured.ReadValueId
 import org.eclipse.milo.opcua.stack.core.types.structured.Argument
 import org.eclipse.milo.opcua.stack.core.types.structured.ReferenceDescription
@@ -312,7 +314,10 @@ class MiloClient(val dbConfig: ClientConfig) {
                 log.warn("browse event-notifier enrichment failed: {}", e.message)
             }
         }
-        return rows
+        // Servers may return one reference per reference type for the same child (e.g.
+        // opcplc's alarm sources are both Organizes and HasEventSource children); a tree
+        // shows each node once.
+        return rows.distinctBy { it["nodeId"] }
     }
 
     /**
@@ -383,6 +388,9 @@ class MiloClient(val dbConfig: ClientConfig) {
         /** In-memory event feed bound per client; older events are counted as dropped. */
         private const val MAX_EVENT_BUFFER = 500
 
+        /** Server-side queue per event monitored item; Milo defaults to 1 (drops bursts). */
+        private const val EVENT_QUEUE_SIZE = 1000
+
         /** Data types for which [buildTypedArray] can build a typed backing array. */
         private val WRITABLE_SCALAR_TYPES = setOf(
             NodeIds.Boolean, NodeIds.SByte, NodeIds.Byte, NodeIds.Int16, NodeIds.UInt16,
@@ -450,11 +458,10 @@ class MiloClient(val dbConfig: ClientConfig) {
             "publishing interval must be between 100 and 3600000 ms"
         }
         val interval = publishingIntervalMs
-        val bits = eventNotifierBits(nid)
-        require(bits and 0x01 != 0) {
-            "Node '$key' does not advertise event subscriptions (EventNotifier=$bits)"
-        }
 
+        // No client-side EventNotifier gate: the attribute is advisory and some servers
+        // (opcplc deterministic alarms) deliver events from nodes that report 0. The
+        // server's monitored-item status is the ground truth and is surfaced below.
         eventSubscriptions.remove(key)?.let { old ->
             try { old.subscription.delete() } catch (_: Exception) {}
         }
@@ -464,17 +471,53 @@ class MiloClient(val dbConfig: ClientConfig) {
         val sub = OpcUaSubscription(c(), interval.toDouble())
         c().addSubscription(sub)
         val item = OpcUaMonitoredItem.newEventItem(nid, standardEventFilter())
+        // Default queue size is 1: bursts and the condition refresh below would overflow
+        // and silently drop events.
+        item.setQueueSize(Unsigned.uint(EVENT_QUEUE_SIZE))
         item.setEventValueListener { _, values -> recordEvent(key, values, received) }
         sub.addMonitoredItem(item)
         try {
             sub.create()
-            try { sub.synchronizeMonitoredItems() } catch (_: Exception) {}
+            try {
+                sub.synchronizeMonitoredItems()
+            } catch (_: Exception) {
+                // The per-item status below explains the failure.
+            }
+            val status = item.getCreateResult().orElse(null)
+            if (status == null || status.isBad) {
+                throw IllegalStateException(
+                    "Server rejected the event subscription for '$key': ${status ?: "no status returned"}"
+                )
+            }
         } catch (e: Exception) {
             try { sub.delete() } catch (_: Exception) {}
             throw e
         }
         eventSubscriptions[key] = EventSubscriptionEntry(sub, interval, received, declared)
+
+        // Replay current conditions (ConditionRefresh), like other OPC-UA clients do, so
+        // alarms that changed before this subscription are visible. Unsupported servers
+        // (or a non-condition notifier) answer with a status we just log.
+        conditionRefresh(sub)
         return key
+    }
+
+    /** Ask the server to resend current conditions for this subscription. Best effort. */
+    private fun conditionRefresh(sub: OpcUaSubscription) {
+        val subscriptionId = sub.subscriptionId.orElse(null) ?: return
+        try {
+            val request = CallMethodRequest(
+                NodeIds.ConditionType,
+                NodeIds.ConditionType_ConditionRefresh,
+                arrayOf(Variant(subscriptionId))
+            )
+            val result = c().call(listOf(request)).results?.firstOrNull()
+            if (result == null || result.statusCode.isBad) {
+                log.info("condition refresh for subscription {}: {}", subscriptionId, result?.statusCode)
+            }
+        } catch (e: Exception) {
+            log.info("condition refresh for subscription {} failed: {}", subscriptionId, hamilcar.Logging.reason(e))
+        }
     }
 
     fun eventSubscriptions(): List<ClientEventSubscription> =
@@ -569,22 +612,6 @@ class MiloClient(val dbConfig: ClientConfig) {
             )
         )
         return c().browse(desc).references?.toList() ?: emptyList()
-    }
-
-    private fun eventNotifierBits(nodeId: NodeId): Int {
-        val results = c().read(
-            0.0,
-            TimestampsToReturn.Neither,
-            listOf(ReadValueId(nodeId, AttributeId.EventNotifier.uid(), null, QualifiedName.NULL_VALUE))
-        ).results
-        val dv = results?.firstOrNull()
-            ?: throw RuntimeException("Read EventNotifier returned no result")
-        if (dv.statusCode.isBad) throw RuntimeException("Read EventNotifier failed: ${dv.statusCode}")
-        return when (val value = dv.value.value) {
-            is Number -> value.toInt()
-            else -> value?.toString()?.toIntOrNull()
-                ?: throw RuntimeException("Unexpected EventNotifier value: $value")
-        }
     }
 
     private fun standardEventFilter(): EventFilter {
