@@ -19,8 +19,17 @@ object ClientManager {
 
     fun list(): List<ClientConfig> = ClientRepository.list()
 
-    fun create(name: String, endpoint: String, config: String): ClientConfig =
-        ClientRepository.create(name, endpoint, config)
+    fun isConnected(name: String): Boolean = runtimes.containsKey(name)
+
+    fun create(name: String, endpoint: String, config: String): ClientConfig {
+        val managed = ClientRepository.getManaged()
+        // The managed client owns the server's name (now or after the next server start).
+        require(managed?.name != name && hamilcar.state.ServerRepository.get().name != name) {
+            "client name '$name' is reserved for the embedded server connection"
+        }
+        require(ClientRepository.get(name) == null) { "client '$name' already exists" }
+        return ClientRepository.create(name, endpoint, config)
+    }
 
     fun connect(name: String): OkResponse {
         if (runtimes.containsKey(name)) return OkResponse(false, "already connected")
@@ -80,7 +89,10 @@ object ClientManager {
 
     /** Replace a disconnected client's endpoint and connection config. */
     fun update(name: String, endpoint: String, config: String): ClientConfig {
-        ClientRepository.get(name) ?: throw IllegalArgumentException("client '$name' not found")
+        val existing = ClientRepository.get(name) ?: throw IllegalArgumentException("client '$name' not found")
+        require(!existing.managed) {
+            "client '$name' is managed by the embedded server and cannot be edited"
+        }
         if (runtimes.containsKey(name)) {
             throw IllegalArgumentException("client '$name' is connected; disconnect before editing it")
         }
@@ -190,6 +202,9 @@ object ClientManager {
         runtimes[name]?.diagnostics() ?: mapOf("connected" to "false")
 
     fun delete(name: String): OkResponse {
+        if (ClientRepository.get(name)?.managed == true) {
+            return OkResponse(false, "client '$name' is managed by the embedded server and cannot be deleted")
+        }
         loggedStatus.remove(name)
         runtimes.remove(name)?.disconnect()
         ClientRepository.delete(name)

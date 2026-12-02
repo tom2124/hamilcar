@@ -5,7 +5,7 @@ import ClientConfigEditor from './forms/ClientConfigEditor'
 import { Modal } from './Modal'
 import { SUPPORTED_POLICIES_FALLBACK, parseClientForm, validateClientForm } from './forms/model'
 
-type Client = { name: string; endpoint: string; config: string; status: string; lastError: string | null }
+type Client = { name: string; endpoint: string; config: string; status: string; lastError: string | null; managed?: boolean }
 type BrowseRow = { browseName: string; nodeId: string; nodeClass: string; dataType?: string; hasChildren?: string; eventNotifier?: string }
 
 function StatusBadge({ status }: { status: string }) {
@@ -729,18 +729,27 @@ export default function ClientsPanel() {
           <div className="row" style={{ marginBottom: '0.75rem' }}>
             <h2>{sel.name}</h2>
             <StatusBadge status={sel.status} />
+            {sel.managed && (
+              <span className="badge info" title="Follows the embedded server: name, endpoint and security are managed automatically">managed</span>
+            )}
             <span style={{ color: 'var(--muted)', fontSize: 13, fontFamily: 'monospace' }}>{sel.endpoint}</span>
             <div className="spacer" />
-            <button className="primary" onClick={() => connect(sel.name)} disabled={sel.status === 'running' || sel.status === 'reconnecting' || sel.status === 'connecting'}>Connect</button>
-            <button onClick={() => disconnect(sel.name)} disabled={sel.status === 'stopped' || sel.status === 'created' || sel.status === 'error'}>Disconnect</button>
-            <button
-              onClick={() => openEdit(sel)}
-              disabled={sel.status === 'running' || sel.status === 'reconnecting' || sel.status === 'connecting'}
-              title={sel.status === 'running' || sel.status === 'reconnecting' || sel.status === 'connecting'
-                ? 'Disconnect to edit the connection settings'
-                : 'Edit endpoint and connection config'}
-            >✎ Edit</button>
-            <button className="danger" onClick={() => removeClient(sel.name)}>🗑 Delete</button>
+            {sel.managed ? (
+              <span style={{ color: 'var(--muted)', fontSize: 12 }}>Connects and disconnects with the server</span>
+            ) : (
+              <>
+                <button className="primary" onClick={() => connect(sel.name)} disabled={sel.status === 'running' || sel.status === 'reconnecting' || sel.status === 'connecting'}>Connect</button>
+                <button onClick={() => disconnect(sel.name)} disabled={sel.status === 'stopped' || sel.status === 'created' || sel.status === 'error'}>Disconnect</button>
+                <button
+                  onClick={() => openEdit(sel)}
+                  disabled={sel.status === 'running' || sel.status === 'reconnecting' || sel.status === 'connecting'}
+                  title={sel.status === 'running' || sel.status === 'reconnecting' || sel.status === 'connecting'
+                    ? 'Disconnect to edit the connection settings'
+                    : 'Edit endpoint and connection config'}
+                >✎ Edit</button>
+                <button className="danger" onClick={() => removeClient(sel.name)}>🗑 Delete</button>
+              </>
+            )}
           </div>
           {sel.lastError && <div className="error-box" style={{ marginBottom: '0.75rem' }}>⚠ {sel.lastError}</div>}
 

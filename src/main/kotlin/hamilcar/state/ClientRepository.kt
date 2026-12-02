@@ -9,6 +9,38 @@ object ClientRepository {
     fun get(name: String): ClientConfig? =
         Db.query("SELECT * FROM clients WHERE name = ?", name).firstOrNull()?.let { rowToConfig(it) }
 
+    /** The client Hamilcar creates for its own embedded server, if it exists yet. */
+    fun getManaged(): ClientConfig? =
+        Db.query("SELECT * FROM clients WHERE managed = 1").firstOrNull()?.let { rowToConfig(it) }
+
+    /**
+     * Create or move the managed client to `name` with a fresh endpoint/config.
+     * An existing client row under `name` is adopted (marked managed), so databases
+     * from before this feature keep working. Renaming onto a different client's name
+     * fails with the primary-key constraint.
+     */
+    fun upsertManaged(name: String, endpoint: String, config: String): ClientConfig {
+        val now = java.time.Instant.now().toString()
+        val managed = getManaged()
+        if (managed != null) {
+            Db.exec(
+                "UPDATE clients SET name=?, endpoint=?, config=?, updated_at=? WHERE managed=1",
+                name, endpoint, config, now
+            )
+        } else if (get(name) != null) {
+            Db.exec(
+                "UPDATE clients SET endpoint=?, config=?, managed=1, updated_at=? WHERE name=?",
+                endpoint, config, now, name
+            )
+        } else {
+            Db.exec(
+                "INSERT INTO clients (name, endpoint, config, status, managed, created_at, updated_at) VALUES (?, ?, ?, 'created', 1, ?, ?)",
+                name, endpoint, config, now, now
+            )
+        }
+        return get(name)!!
+    }
+
     fun create(name: String, endpoint: String, config: String): ClientConfig {
         Db.exec(
             "INSERT INTO clients (name, endpoint, config, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -56,6 +88,7 @@ object ClientRepository {
         config = row["config"] as? String ?: "{}",
         status = row["status"] as? String ?: "created",
         lastError = row["last_error"] as? String,
+        managed = (row["managed"] as? Number)?.toInt() == 1,
         createdAt = row["created_at"] as? String,
         updatedAt = row["updated_at"] as? String
     )

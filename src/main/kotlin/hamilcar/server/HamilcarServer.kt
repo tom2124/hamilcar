@@ -27,9 +27,13 @@ class HamilcarServer(
     val certDir: String,
     val modelJson: String,
     val alarmsJson: String,
-    val onValueWritten: (String, String) -> Unit
+    val onValueWritten: (String, String) -> Unit,
+    /** Client certificates trusted on secured endpoints (Hamilcar's own client identity). */
+    trustedClientCertificates: List<java.security.cert.X509Certificate> = emptyList()
 ) {
-    private val bundle = CertLoader.load(certDir)
+    private val bundle = CertLoader.load(certDir).also { bundle ->
+        trustedClientCertificates.forEach { bundle.trustListManager.addTrustedCertificate(it) }
+    }
     private val namespaceUri = "urn:hamilcar:server"
     private val serverPath = "/" + serverName
     private lateinit var server: OpcUaServer

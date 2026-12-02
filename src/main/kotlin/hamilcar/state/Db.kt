@@ -63,6 +63,11 @@ object Db {
         val schema = Db::class.java.getResourceAsStream("/schemas.sql")?.bufferedReader()?.readText()
             ?: error("schemas.sql not found")
         schema.split(";").map { it.trim() }.filter { it.isNotEmpty() }.forEach { exec(it) }
+        // CREATE TABLE IF NOT EXISTS leaves older DBs untouched: add the self-client flag.
+        val clientColumns = query("PRAGMA table_info(clients)").map { it["name"] as? String }
+        if ("managed" !in clientColumns) {
+            exec("ALTER TABLE clients ADD COLUMN managed INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     fun clearLogs() {

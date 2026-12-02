@@ -21,12 +21,20 @@ import java.util.regex.Pattern
 
 data class CertBundle(
     val certificate: java.security.cert.X509Certificate,
-    val certificateManager: DefaultCertificateManager
+    val certificateManager: DefaultCertificateManager,
+    /** Persistent trust list; the Hamilcar client certificate is added here. */
+    val trustListManager: FileBasedTrustListManager
 )
 
 object CertLoader {
     private val IP_ADDR_PATTERN = Pattern.compile("^(([01]?\\d\\d?|2[0-4]\\d|25[0-5])\\.){3}([01]?\\d\\d?|2[0-4]\\d|25[0-5])$")
-    private const val SERVER_ALIAS = "server-ai"
+    /**
+     * KeyStoreCertificateStore derives entry aliases from the certificate type: with the
+     * default "server-" prefix an RSA-SHA256 application certificate is stored as
+     * "server-rsa-sha256". Any other alias makes the certificate manager unable to find
+     * its own certificate, which breaks every secured endpoint.
+     */
+    private const val SERVER_ALIAS = "server-rsa-sha256"
     private val PASSWORD = "password".toCharArray()
 
     fun load(certDir: String): CertBundle {
@@ -64,6 +72,18 @@ object CertLoader {
             Files.newOutputStream(keyStoreFile).use { keyStore.store(it, PASSWORD) }
         } else {
             Files.newInputStream(keyStoreFile).use { keyStore.load(it, PASSWORD) }
+            // Older Hamilcar versions stored the entry as "server-ai"; re-key it so
+            // secured endpoints keep the same certificate after an upgrade.
+            if (!keyStore.containsAlias(SERVER_ALIAS)) {
+                val legacyAlias = java.util.Collections.list(keyStore.aliases())
+                    .firstOrNull { keyStore.isKeyEntry(it) }
+                    ?: error("certificate store $keyStoreFile has no key entry")
+                val key = keyStore.getKey(legacyAlias, PASSWORD)
+                val chain = keyStore.getCertificateChain(legacyAlias)
+                keyStore.setKeyEntry(SERVER_ALIAS, key, PASSWORD, chain)
+                keyStore.deleteEntry(legacyAlias)
+                Files.newOutputStream(keyStoreFile).use { keyStore.store(it, PASSWORD) }
+            }
         }
 
         val serverPrivateKey = keyStore.getKey(SERVER_ALIAS, PASSWORD) as PrivateKey
@@ -78,6 +98,6 @@ object CertLoader {
         val defaultGroup = DefaultCertificateGroup(trustListManager, certificateStore, certificateQuarantine, certificateValidator)
         val certificateManager = DefaultCertificateManager(defaultGroup)
 
-        return CertBundle(serverCertificate, certificateManager)
+        return CertBundle(serverCertificate, certificateManager, trustListManager)
     }
 }

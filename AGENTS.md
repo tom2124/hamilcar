@@ -1016,3 +1016,39 @@ Scope: remove dead weight and fix defects that needed no product decisions.
 - Verified live: `127.0.0.1:<port>/default` and `/discovery` are bound; the summary reports
   them; host switching rewrites the URLs; copy puts the URL on the clipboard. `ServerSmokeTest`
   now connects a client through `/discovery` (GetEndpoints + read of ServerStatus).
+
+## 42. Managed client mirroring the embedded server (2026-12-02)
+
+- Hamilcar now keeps one **managed** client named after the embedded server and pointed at
+  `opc.tcp://127.0.0.1:<port>/<server name>`. It is created automatically (on the first server
+  start, or on the first start after upgrading) and follows the saved server configuration:
+  - `clients.managed INTEGER NOT NULL DEFAULT 0` (migration in `Db.initSchema` adds the column
+    to existing DBs). `ClientConfig.managed` exposes it over the API.
+  - `SelfClient` (`client/SelfClient.kt`) owns the sync: `ServerManager.start()` syncs the row
+    before starting and connects it after success; `stop()` disconnects it. `PUT /api/server`
+    and preset apply sync the row immediately while the server is stopped (runtime changes
+    wait for the next start/restart, which is when they take effect).
+  - Policy: `None` when the server offers it, otherwise the strongest offered policy
+    (`Basic128Rsa15` < `Basic256` < `Basic256Sha256` < `Aes128Sha256` < `Aes256Sha256`).
+    `hideRefreshEvents` preferences survive renames/restarts.
+- **Client certificate**: `security/ClientCertificates.kt` generates a self-signed RSA
+  identity once at `<data>/certs/client/client.pfx` (ApplicationUri `urn:hamilcar:client`).
+  `MiloClient` uses it for any non-`None` policy, so user clients can connect to secured
+  endpoints too. `ServerManager` passes it to `HamilcarServer`, which adds it to the file-based
+  trust list, so the managed client connects to secured endpoints without user setup.
+- **Fixed secured endpoints (pre-existing bug)**: `CertLoader` stored the server key under the
+  legacy alias `server-ai`; Milo 1.2's `KeyStoreCertificateStore` derives the alias from the
+  certificate type (`server-rsa-sha256`), so the certificate manager could not find its own
+  certificate and every `Basic*`/`Aes*` endpoint failed with `Bad_CertificateInvalid`
+  ("no certificate for provided thumbprint"). The alias is now `server-rsa-sha256`, and an
+  existing `server-ai` entry is re-keyed in place (same key/certificate) on load.
+- Guards: `PUT /api/clients/{name}` and `DELETE /api/clients/{name}` on the managed client
+  return 400; `POST /api/clients` rejects the server name (current or managed) with
+  "reserved for the embedded server connection"; `PUT /api/server` rejects renaming the server
+  onto an existing user client's name.
+- UI: the managed client shows a `managed` badge and no Connect/Disconnect/Edit/Delete
+  controls ("Connects and disconnects with the server").
+- Tests: `SelfClientTest` covers auto-creation, name/port/security change through
+  `ServerManager.restart()` (including a secured `Basic256Sha256` session), stopped-server
+  row sync and the edit/delete/create guards. Full suite: 46 tests, 0 failures. Verified live:
+  API guards, rename+port+security on a running instance, and the Clients page rendering.

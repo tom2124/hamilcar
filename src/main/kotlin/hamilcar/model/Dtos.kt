@@ -45,6 +45,8 @@ data class ClientConfig(
     val config: String = "{}",
     val status: String = "created",
     val lastError: String? = null,
+    /** Created and owned by Hamilcar: mirrors the embedded server, cannot be edited or deleted. */
+    val managed: Boolean = false,
     val createdAt: String? = null,
     val updatedAt: String? = null
 )

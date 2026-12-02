@@ -61,8 +61,21 @@ fun Application.configureRouting() {
             put("/server") {
                 val body = call.receive<Map<String, JsonElement>>()
                 try {
-                    val m = ServerUpdate.merge(ServerRepository.get(), body)
+                    val current = ServerRepository.get()
+                    val m = ServerUpdate.merge(current, body)
+                    // The managed client must be able to take the server's name.
+                    val collision = if (m.name != current.name) ClientRepository.get(m.name) else null
+                    if (collision != null && !collision.managed) {
+                        throw IllegalArgumentException(
+                            "a client named '${m.name}' already exists; rename or delete it before renaming the server"
+                        )
+                    }
                     ServerRepository.updateConfig(m.name, m.port, m.security, m.namespaces, m.alarms)
+                    // Changes apply on the next start; while stopped, track them immediately.
+                    if (!ServerManager.isRunning()) {
+                        runCatching { hamilcar.client.SelfClient.syncRow() }
+                            .onFailure { log.warn("Server client sync failed: ${hamilcar.Logging.reason(it)}") }
+                    }
                     call.respond(OkResponse())
                 } catch (e: IllegalArgumentException) {
                     call.respond(HttpStatusCode.BadRequest, mapOf("error" to (e.message ?: "invalid server config")))
@@ -126,6 +139,8 @@ fun Application.configureRouting() {
                             val restarted = hamilcar.server.ServerManager.restart()
                             call.respond(PresetApplyResponse(restarted.ok, true, restarted.reason))
                         } else {
+                            runCatching { hamilcar.client.SelfClient.syncRow() }
+                                .onFailure { log.warn("Server client sync failed: ${hamilcar.Logging.reason(it)}") }
                             call.respond(PresetApplyResponse(ok = true, restarted = false))
                         }
                     } catch (e: IllegalArgumentException) {
@@ -348,7 +363,9 @@ fun Application.configureRouting() {
             }
             delete("/clients/{name}") {
                 val name = call.parameters["name"] ?: ""
-                call.respond(ClientManager.delete(name))
+                val result = ClientManager.delete(name)
+                if (result.ok) call.respond(result)
+                else call.respond(HttpStatusCode.BadRequest, mapOf("error" to (result.reason ?: "delete failed")))
             }
             get("/logs") {
                 val target = call.request.queryParameters["target"] ?: "server"

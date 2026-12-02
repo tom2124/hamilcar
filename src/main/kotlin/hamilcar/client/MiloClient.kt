@@ -84,8 +84,14 @@ class MiloClient(val dbConfig: ClientConfig) {
                 // Servers surface this name in their session list; distinct from generic
                 // Milo clients so a target server can identify Hamilcar sessions.
                 builder.setApplicationName(LocalizedText.english("hamilcar"))
-                builder.setApplicationUri("urn:hamilcar:client")
+                builder.setApplicationUri(hamilcar.security.ClientCertificates.APPLICATION_URI)
                 builder.setProductUri("urn:hamilcar:client")
+                // Secured endpoints require an application instance certificate; the
+                // embedded server trusts this one, so Basic*/Aes* need no user setup.
+                if (sp != org.eclipse.milo.opcua.stack.core.security.SecurityPolicy.None) {
+                    val (keyPair, certificate) = hamilcar.security.ClientCertificates.load()
+                    builder.setCertificateIdentity(keyPair, certificate)
+                }
                 val u = username()
                 if (u != null && u.isNotEmpty()) {
                     builder.setIdentityProvider(UsernameProvider(u, password()))

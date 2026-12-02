@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS clients (
   config       TEXT NOT NULL,
   status       TEXT NOT NULL,
   last_error   TEXT,
+  managed      INTEGER NOT NULL DEFAULT 0,
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL
 );

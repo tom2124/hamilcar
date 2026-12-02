@@ -18,6 +18,13 @@ object ServerManager {
 
     fun start(): OkResponse {
         if (running) return OkResponse(false, "already running")
+        // Keep the managed client row in step with the configuration being applied,
+        // even if the start below fails (the UI then still shows the right name/URL).
+        try {
+            hamilcar.client.SelfClient.syncRow()
+        } catch (e: Exception) {
+            LogRepository.log("server", "warn", "Server client sync failed: ${hamilcar.Logging.reason(e)}")
+        }
         val cfg = ServerRepository.get()
         var created: HamilcarServer? = null
         return try {
@@ -43,6 +50,9 @@ object ServerManager {
             } ?: emptyList()
             val certDir = security["certDir"]?.jsonPrimitive?.contentOrNull
                 ?: "${hamilcar.Config.certsDir()}/server"
+            // Hamilcar's client identity is trusted on secured endpoints, so the managed
+            // server client works on Basic*/Aes* without user certificates.
+            val clientCertificate = hamilcar.security.ClientCertificates.load().second
 
             created = HamilcarServer(
                 port = cfg.port,
@@ -57,7 +67,8 @@ object ServerManager {
                         "INSERT INTO node_history (server_id, node_id, value, created_at) VALUES (1, ?, ?, ?)",
                         nodeId, value, Instant.now().toString()
                     )
-                }
+                },
+                trustedClientCertificates = listOf(clientCertificate)
             )
             created.startup().get(30, TimeUnit.SECONDS)
             instance = created
@@ -65,6 +76,7 @@ object ServerManager {
             startedAt = Instant.now().toString()
             ServerRepository.updateStatus("running", null)
             LogRepository.log("server", "info", "Server started on port ${cfg.port}")
+            hamilcar.client.SelfClient.onServerStarted()
             OkResponse(true)
         } catch (e: Exception) {
             val reason = hamilcar.Logging.reason(e)
@@ -104,6 +116,7 @@ object ServerManager {
             if (failure == null) "info" else "error",
             failure?.let { "Server stop failed: $it" } ?: "Server stopped"
         )
+        hamilcar.client.SelfClient.onServerStopped()
     }
 
     fun diagnostics(): hamilcar.model.DiagnosticsResponse =
