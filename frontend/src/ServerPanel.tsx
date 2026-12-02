@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { get, put, post } from './api'
 import { useToast } from './toast'
 import { usePolling } from './usePolling'
+import { copyText, selectElementText } from './clipboard'
 import NamespaceEditor from './forms/NamespaceEditor'
 import AlarmsEditor from './forms/AlarmsEditor'
 import SecurityEditor from './forms/SecurityEditor'
@@ -199,12 +200,15 @@ export default function ServerPanel() {
                         <span style={{ fontFamily: 'monospace', fontSize: 12, overflowWrap: 'anywhere' }}>{url}</span>
                         <button className="small" style={{ padding: '0 6px', fontSize: 11 }}
                           title="Copy endpoint URL"
-                          onClick={async () => {
-                            try {
-                              await navigator.clipboard.writeText(url)
+                          onClick={async (event) => {
+                            // React clears currentTarget after dispatch: keep the node now.
+                            const urlNode = event.currentTarget.previousElementSibling
+                            if (await copyText(url)) {
                               push('Endpoint URL copied', 'ok')
-                            } catch {
-                              push('Copy failed — select the URL manually', 'err')
+                            } else {
+                              // Last resort: select the URL so the user just presses Ctrl+C.
+                              selectElementText(urlNode)
+                              push('Copy blocked by the browser — the URL is selected, press Ctrl+C', 'err')
                             }
                           }}>⧉</button>
                       </span>

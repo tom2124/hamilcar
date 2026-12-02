@@ -1052,3 +1052,15 @@ Scope: remove dead weight and fix defects that needed no product decisions.
   `ServerManager.restart()` (including a secured `Basic256Sha256` session), stopped-server
   row sync and the edit/delete/create guards. Full suite: 46 tests, 0 failures. Verified live:
   API guards, rename+port+security on a running instance, and the Clients page rendering.
+
+## 43. Reliable endpoint URL copy (2026-12-02)
+
+- The endpoint copy button used `navigator.clipboard.writeText`, which only exists in secure
+  contexts. Opening Hamilcar over plain HTTP on a LAN address made every copy fail.
+- `frontend/src/clipboard.ts`: `copyText()` uses the async Clipboard API when the page is a
+  secure context, otherwise (and on any async failure) falls back to a hidden textarea +
+  `document.execCommand('copy')` inside the click handler. If both fail, the URL text is
+  selected and the toast says to press Ctrl+C.
+- Verified against the real system clipboard: `http://192.168.1.160:18080` (`isSecureContext`
+  false, `navigator.clipboard` undefined) copies `/default`; `http://localhost:18080` copies
+  `/discovery` through the async API.
